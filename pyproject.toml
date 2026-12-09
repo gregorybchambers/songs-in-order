@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "songs-in-order"
+version = "0.1.0"
+description = "Rebuild Spotify Liked Songs in the order you liked them, from another service's export. Unofficial, no warranty."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31"]
+
+[project.optional-dependencies]
+tidal = ["tidalapi>=0.8"]
+test = ["pytest>=8"]
+
+[project.scripts]
+songs-in-order = "songs_in_order.cli:main"
+
+[tool.setuptools]
+packages = ["songs_in_order"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

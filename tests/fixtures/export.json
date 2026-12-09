@@ -1,0 +1,4 @@
+[
+ {"platform": "spotify", "type": "track", "id": "demo00000000000000001", "title": "Copper Sky", "artist": "Juniper Hall", "album": "Weathervane", "isrc": "ZZDEM0000004", "duration": "231", "trackLink": "https://example.invalid/a", "addedDate": "1790000000", "position": "0", "shareUrls": [], "futureField": 1},
+ {"platform": "spotify", "type": "track", "id": "demo00000000000000002", "title": "Night Bus Home", "artist": "Ada Quill", "album": "Late Routes", "isrc": "ZZDEM0000005", "duration": "187", "trackLink": "https://example.invalid/b", "addedDate": "1789990000", "position": "1", "shareUrls": []}
+]

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The real backend's limit handling, with the network replaced."""
+import pytest
+
+from songs_in_order import spotify
+from songs_in_order.backend import QuotaExceeded
+
+
+class Resp:
+    def __init__(self, status, headers=None):
+        self.status_code, self.headers = status, headers or {}
+
+
+@pytest.fixture
+def backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "test")
+    monkeypatch.chdir(tmp_path)
+    b = spotify.SpotifyBackend(tmp_path)
+    monkeypatch.setattr(b.auth, "token", lambda: "t")
+    monkeypatch.setattr(spotify.time, "sleep", lambda s: None)
+    return b
+
+
+def test_long_retry_after_is_the_daily_limit(backend, monkeypatch):
+    monkeypatch.setattr(spotify.requests, "request", lambda *a, **k: Resp(429, {"Retry-After": "82800"}))
+    with pytest.raises(QuotaExceeded) as e:
+        backend.save("x")
+    assert e.value.retry_after == 82800
+
+
+def test_short_retry_after_waits_and_retries(backend, monkeypatch):
+    calls = iter([Resp(429, {"Retry-After": "2"}), Resp(200)])
+    monkeypatch.setattr(spotify.requests, "request", lambda *a, **k: next(calls))
+    assert backend.save("x") == 200
+
+
+def test_dry_run_never_writes(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "test")
+    b = spotify.SpotifyBackend(tmp_path, dry_run=True)
+    monkeypatch.setattr(spotify.requests, "request", lambda *a, **k: pytest.fail("network write attempted"))
+    assert b.save("x") == 200 and b.remove(["x", "y"]) == 200
