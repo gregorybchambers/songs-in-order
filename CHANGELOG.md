@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.1.0 (2026-12-09)
+
+First public release. Unofficial and provided as is, without warranty.
+
+- `check`: validate a Soundiiz JSON or CSV export offline (columns, ISRC and date coverage).
+- `plan`: match each exported song to one Spotify version (same recording, explicit
+  preferred), build the oldest-first save order, and list extra copies for review in
+  `removals.csv`. Nothing on Spotify changes.
+- `apply`: snapshot, remove the reviewed copies, re-save in order one per second.
+  Resumable: stops cleanly at Spotify's daily limit (exit code 75) and continues on the
+  next run; songs liked between runs are moved back on top.
+- `verify`: read Liked Songs back and report order, untouched dates, removals and repeats.
+- `--demo` (fictional data, fake Spotify, no network) and `--dry-run` (your account,
+  read-only).
+- Optional TIDAL date adapter (`dates`, needs `tidalapi`).
+
+Known limits:
+
+- Spotify does not let apps set like dates: re-saved songs show the run date.
+- The daily limit is unpublished; about 700 saves a day was observed.
+- Writes use `PUT`/`DELETE /me/library` (Spotify's February 2026 API). Reads were
+  checked against a real library with `--dry-run`; a full real `apply` has not yet
+  been run with this release.
