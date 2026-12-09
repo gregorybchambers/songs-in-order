@@ -1,0 +1,18 @@
+# your data and logins stay on your machine
+.env
+songs-in-order-run/
+songs-in-order-demo/
+*.token
+.spotify_token.json
+.tidal_session.json
+# exports: never commit your own library
+*.csv
+*.json
+!tests/fixtures/*.csv
+!tests/fixtures/*.json
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/

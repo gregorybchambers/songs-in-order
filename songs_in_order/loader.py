@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Gregory B. Chambers
+"""Load a source export (Soundiiz JSON or CSV) into SourceTrack rows.
+
+Soundiiz publishes no schema or version for its exports, so fields are mapped by
+name with aliases, unknown fields are ignored, and a missing required field stops
+with a message naming it. Row order is like order, newest first.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import json
+import pathlib
+from collections import Counter
+
+from .model import UTC, ExportInfo, SourceTrack, parse_iso
+
+ALIASES = {
+    "title": ("title", "name", "track", "trackName"),
+    "artist": ("artist", "artists", "artistName"),
+    "album": ("album", "albumName"),
+    "isrc": ("isrc",),
+    "duration": ("duration", "durationSeconds"),
+    "track_id": ("id", "trackId", "track_id"),
+    "added": ("addedDate", "added_at", "addedAt", "dateAdded"),
+    "position": ("position",),
+    "platform": ("platform",),
+}
+
+
+class ExportError(SystemExit):
+    pass
+
+
+def _pick(row: dict, key: str):
+    for name in ALIASES[key]:
+        if name in row and row[name] not in (None, ""):
+            return row[name]
+    return None
+
+
+def _has(columns: set, key: str) -> bool:
+    return any(a in columns for a in ALIASES[key])
+
+
+def _parse_date(v, csv_tz: dt.tzinfo | None) -> dt.datetime | None:
+    if v in (None, ""):
+        return None
+    s = str(v).strip()
+    if s.isdigit():                                  # Soundiiz JSON: unix seconds
+        return dt.datetime.fromtimestamp(int(s), UTC)
+    if len(s) == 16 and s[10] == " ":                # Soundiiz CSV: 'YYYY-MM-DD HH:MM', local time
+        d = dt.datetime.strptime(s, "%Y-%m-%d %H:%M")
+        return d.replace(tzinfo=csv_tz or UTC).astimezone(UTC)
+    return parse_iso(s)
+
+
+def _rows(path: pathlib.Path) -> tuple[str, list[dict]]:
+    if path.suffix.lower() == ".json":
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict):                   # tolerate a wrapper object
+            data = next((v for v in data.values() if isinstance(v, list)), [])
+        if not isinstance(data, list):
+            raise ExportError(f"{path}: expected a JSON list of tracks")
+        return "json", [r for r in data if isinstance(r, dict)]
+    if path.suffix.lower() in (".csv", ".txt"):
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            return "csv", list(csv.DictReader(f))
+    raise ExportError(f"{path}: unsupported file type (use .json or .csv)")
+
+
+def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tuple[list[SourceTrack], ExportInfo]:
+    path = pathlib.Path(path)
+    if not path.exists():
+        raise ExportError(f"Export not found: {path}")
+    fmt, raw = _rows(path)
+    columns = sorted({k for r in raw for k in r})
+    cols = set(columns)
+    missing = [k for k in ("title", "artist") if not _has(cols, k)]
+    if not _has(cols, "isrc") and not _has(cols, "track_id"):
+        missing.append("isrc or track id")
+    if missing:
+        raise ExportError(f"{path}: required field(s) missing: {', '.join(missing)}. Columns found: {', '.join(columns)}")
+
+    warnings = []
+    if raw and _has(cols, "position"):               # JSON carries position; trust it over file order if present
+        try:
+            raw = sorted(raw, key=lambda r: int(_pick(r, "position") or 0))
+        except ValueError:
+            warnings.append("position field is not numeric; using file order")
+    tracks = []
+    for i, r in enumerate(raw):
+        title, artist = _pick(r, "title"), _pick(r, "artist")
+        if not title:
+            warnings.append(f"row {i}: blank title, skipped")
+            continue
+        try:
+            dur = int(float(_pick(r, "duration") or 0))
+        except ValueError:
+            dur = 0
+        tracks.append(SourceTrack(
+            row=len(tracks), title=str(title), artist=str(artist or ""), album=str(_pick(r, "album") or ""),
+            isrc=str(_pick(r, "isrc") or "").upper(), duration=dur, track_id=str(_pick(r, "track_id") or ""),
+            added=_parse_date(_pick(r, "added"), csv_tz)))
+    keys = Counter((t.isrc or t.track_id or t.title.lower()) for t in tracks)
+    dups = sum(c - 1 for c in keys.values() if c > 1)
+    if dups:
+        warnings.append(f"{dups} repeated rows (same ISRC or id); kept, each is matched on its own")
+    dated = [t for t in tracks if t.added]
+    if dated:
+        breaks = sum(1 for a, b in zip(dated, dated[1:]) if a.added < b.added)
+        if breaks:
+            warnings.append(f"{breaks} rows are dated newer than the row above them; dates win over file order")
+    info = ExportInfo(
+        path=str(path), format=fmt, columns=columns, rows=len(tracks), dated_rows=len(dated),
+        isrc_rows=sum(1 for t in tracks if t.isrc),
+        services=dict(Counter(str(_pick(r, "platform") or "unknown") for r in raw)), warnings=warnings)
+    return tracks, info
+
+
+def describe(info: ExportInfo) -> str:
+    lines = [
+        f"Export: {info.path}",
+        f"  format: {info.format}; columns: {', '.join(info.columns)}",
+        f"  rows: {info.rows}; services: {', '.join(f'{k} {v}' for k, v in info.services.items())}",
+        f"  with ISRC: {info.isrc_rows} ({100 * info.isrc_rows // max(info.rows, 1)}%)",
+        f"  with like date: {info.dated_rows}" + ("" if info.dated_rows else
+            "  (order only: songs keep their order, but can't be interleaved with Spotify likes by date)"),
+    ]
+    lines += [f"  note: {w}" for w in info.warnings]
+    return "\n".join(lines)

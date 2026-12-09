@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Gregory B. Chambers
+"""Pair source rows with Spotify likes.
+
+A pair is "good" when it is the same recording: ISRC equal, or the same title core,
+a shared artist, compatible mix words (remix, edit, live...) and a length within
+3 seconds. Each source row gets at most one keeper (best score, explicit preferred,
+then the older like). Other likes that pair with a source row are extra copies
+(same mix) or other versions (different mix or length).
+"""
+from __future__ import annotations
+
+import collections
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+from .model import LikedTrack, SourceTrack
+
+MIXWORDS = re.compile(r"\b(mix|remix|edit|dub|version|live|acoustic|instrumental|unplugged|demo|excerpt|rework|vip|"
+                      r"extended|radio|mixed|sped|slowed|acapella|cappella|bootleg|flip|interlude|freestyle|session|reprise)\b")
+FILLER = re.compile(r"^(album version|main version|original mix|original version|explicit|clean|single version|"
+                    r"lp version|bonus track|mono|stereo)$|remaster")
+
+KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOTIFY_ONLY"
+
+
+def norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "").replace("’", "'").replace("‘", "'")
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower().replace("&", " and ")
+    s = re.sub(r"[^a-z0-9 ]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def title_parts(title: str) -> tuple[str, frozenset]:
+    t = unicodedata.normalize("NFKC", title or "")
+    segs = re.findall(r"[\(\[]([^\)\]]+)[\)\]]", t)
+    core = re.sub(r"[\(\[][^\)\]]+[\)\]]", " ", t)
+    m = re.search(r"\s[-–]\s(.+)$", core)
+    if m:
+        segs.append(m.group(1))
+        core = core[:m.start()]
+    mix = set()
+    for s in segs:
+        n = norm(s)
+        if n.startswith(("feat ", "featuring ", "with ", "from ")) or FILLER.search(n):
+            continue
+        if MIXWORDS.search(n):
+            mix.add(n)
+    return norm(core), frozenset(mix)
+
+
+def artist_set(a: str) -> set:
+    return {norm(x) for x in re.split(r"[,;]", a or "") if norm(x)}
+
+
+def _mix_compatible(a: frozenset, b: frozenset) -> bool:
+    if a == b:
+        return True
+    if len(a) != len(b):
+        return False
+    wa = [set(x.split()) for x in sorted(a)]
+    wb = [set(x.split()) for x in sorted(b)]
+    return all(x <= y or y <= x for x, y in zip(wa, wb))
+
+
+@dataclass
+class Pair:
+    row: int
+    liked: int          # index into the liked list
+    good: bool
+    score: int
+    isrc_same: bool
+    album_same: bool
+    dur_diff: int
+
+
+@dataclass
+class MatchResult:
+    keeper: dict = field(default_factory=dict)      # source row -> liked index
+    role: dict = field(default_factory=dict)        # liked index -> KEEP | EXTRA... | OTHER... | SPOTIFY_ONLY
+    pairs: list = field(default_factory=list)
+    rows_for: dict = field(default_factory=dict)    # liked index -> sorted source rows it pairs with
+
+    def status(self, row: int) -> str:
+        if row in self.keeper:
+            return "MATCHED"
+        mine = [p for p in self.pairs if p.row == row]
+        if any(p.good for p in mine):
+            return "COPY_USED_BY_REPEAT_ROW"
+        if mine:
+            return "ONLY_OTHER_VERSION_LIKED"
+        return "NOT_LIKED_ON_SPOTIFY"
+
+
+def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
+    S = [(title_parts(t.title), artist_set(t.artist)) for t in source]
+    L = [(title_parts(t.title), artist_set(t.artist)) for t in liked]
+    by_isrc, by_core = collections.defaultdict(list), collections.defaultdict(list)
+    for j, t in enumerate(liked):
+        if t.isrc:
+            by_isrc[t.isrc.upper()].append(j)
+        by_core[L[j][0][0]].append(j)
+
+    pairs = []
+    for i, t in enumerate(source):
+        (core, mix), arts = S[i]
+        cands = set(by_isrc.get(t.isrc, [])) if t.isrc else set()
+        cands |= {j for j in by_core.get(core, []) if not arts or arts & L[j][1]}
+        for j in cands:
+            s = liked[j]
+            isrc_same = bool(t.isrc) and s.isrc.upper() == t.isrc
+            dd = abs(s.duration - t.duration) if t.duration and s.duration else 0
+            mix_ok = _mix_compatible(mix, L[j][0][1])
+            good = (dd <= 3 and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
+            album_same = norm(s.album) == norm(t.album)
+            score = 10 + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
+            pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd))
+
+    res = MatchResult(pairs=pairs)
+    taken = set()
+    # best score first; ties -> more recent source row first, then the older like (keeps its date)
+    for p in sorted((p for p in pairs if p.good), key=lambda p: (-p.score, p.row, liked[p.liked].added_at)):
+        if p.row not in res.keeper and p.liked not in taken:
+            res.keeper[p.row] = p.liked
+            taken.add(p.liked)
+    good_extra = {p.liked for p in pairs if p.good and p.liked not in taken}
+    for j in range(len(liked)):
+        if j in taken:
+            res.role[j] = KEEP
+        elif j in good_extra:
+            res.role[j] = EXTRA
+        elif any(p.liked == j for p in pairs):
+            res.role[j] = OTHER
+        else:
+            res.role[j] = ONLY
+    rows_for = collections.defaultdict(set)
+    for p in pairs:
+        rows_for[p.liked].add(p.row)
+    res.rows_for = {k: sorted(v) for k, v in rows_for.items()}
+    return res

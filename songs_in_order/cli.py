@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Gregory B. Chambers
+"""Command line: check, plan, apply, verify (+ auth, dates). Run with --demo to try it offline."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import pathlib
+import sys
+
+from . import __version__
+from .applier import EXIT_QUOTA, _resume_at, apply_plan
+from .backend import QuotaExceeded
+from .demo import init_demo
+from .loader import describe, load_export
+from .planner import Plan, build_plan, reviewed_removals, summary, write_plan_files
+from .tidal import apply_dates_file, fetch_dates
+from .verify import verify
+
+DEFAULT_WORKDIR = "songs-in-order-run"
+DEMO_WORKDIR = "songs-in-order-demo"
+
+BANNER = ("songs-in-order {v}: unofficial, not affiliated with Spotify, TIDAL or Soundiiz. "
+          "Provided as is, without warranty (AGPL-3.0-or-later).")
+
+
+def _backend(args, workdir: pathlib.Path):
+    if args.demo:
+        from .fake import FakeSpotify
+        return FakeSpotify(workdir)
+    from .spotify import SpotifyBackend
+    return SpotifyBackend(workdir, dry_run=args.dry_run)
+
+
+def _tz(name: str | None):
+    if not name:
+        return None
+    if name.upper() == "UTC":
+        return dt.timezone.utc
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(name)
+    except Exception:
+        raise SystemExit(f"Unknown time zone: {name} (use a name like Europe/Paris)")
+
+
+def _source(args, workdir: pathlib.Path):
+    export = args.source
+    if args.demo:
+        export = str(init_demo(workdir, args.source))
+    if not export:
+        raise SystemExit("Pass your export with --source FILE (JSON or CSV), or try --demo.")
+    source, info = load_export(export, _tz(args.csv_tz))
+    if apply_dates_file(source, workdir):
+        print("Using like dates from dates.csv (date adapter).")
+    return source, info
+
+
+def _load_plan(workdir: pathlib.Path) -> Plan:
+    p = workdir / "plan.json"
+    if not p.exists():
+        raise SystemExit(f"No plan in {workdir}/. Run plan first.")
+    return Plan.from_json(p.read_text(encoding="utf-8"))
+
+
+def cmd_check(args, workdir):
+    source, info = _source(args, workdir)
+    print(describe(info))
+    return 0
+
+
+def cmd_plan(args, workdir):
+    source, info = _source(args, workdir)
+    print(describe(info) + "\n")
+    backend = _backend(args, workdir)
+    liked = backend.liked()
+    print(f"Liked Songs on {backend.name}: {len(liked)}\n")
+    overrides = workdir / "overrides.csv"
+    plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides)
+    write_plan_files(plan, workdir)
+    print(summary(plan))
+    print(f"\nWrote {workdir}/plan.csv, removals.csv and unmatched.csv. Nothing on Spotify changed.\n"
+          f"Review removals.csv: delete any row to keep that song. Then run apply.")
+    return 0
+
+
+def cmd_apply(args, workdir):
+    plan = _load_plan(workdir)
+    removals = reviewed_removals(plan, workdir)
+    backend = _backend(args, workdir)
+    first = not (workdir / "run_log.csv").exists()
+    if first and backend.writes:
+        print(f"This will remove {len(removals)} extra copies and re-save {len(plan.saves)} songs on "
+              f"{backend.name}.\nRe-saved songs show today's date (Spotify does not let apps set like dates). "
+              f"A snapshot is saved first.")
+        if not args.yes and input('Type "yes" to continue: ').strip().lower() != "yes":
+            print("Stopped; nothing changed.")
+            return 1
+    return apply_plan(plan, removals, backend, workdir, leave_late_likes=args.leave_late_likes)
+
+
+def cmd_verify(args, workdir):
+    plan = _load_plan(workdir)
+    ok, text = verify(plan, reviewed_removals(plan, workdir), _backend(args, workdir), workdir)
+    print(text)
+    return 0 if ok else 1
+
+
+def cmd_auth(args, workdir):
+    if args.demo:
+        print("The demo needs no login.")
+        return 0
+    from .spotify import SCOPES_READ, SCOPES_WRITE, Auth
+    Auth(workdir, SCOPES_READ if args.dry_run else SCOPES_WRITE).token()
+    print("Spotify login saved.")
+    return 0
+
+
+def cmd_dates(args, workdir):
+    if not args.source:
+        raise SystemExit("Pass the TIDAL export with --source FILE.")
+    fetch_dates(args.source, workdir)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__)
+    ap.add_argument("command", choices=["check", "plan", "apply", "verify", "auth", "dates"])
+    ap.add_argument("--source", help="your export file (Soundiiz JSON or CSV)")
+    ap.add_argument("--workdir", help=f"where plan and logs go (default ./{DEFAULT_WORKDIR}, demo ./{DEMO_WORKDIR})")
+    ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify")
+    ap.add_argument("--dry-run", action="store_true", help="real account, read-only: print what would change")
+    ap.add_argument("--since", help="propose removals only for likes added on/after this date (YYYY-MM-DD)")
+    ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
+    ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
+    ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    ap.add_argument("--version", action="version", version=__version__)
+    args = ap.parse_args(argv)
+    if args.demo and args.dry_run:
+        ap.error("choose --demo or --dry-run, not both")
+    workdir = pathlib.Path(args.workdir or (DEMO_WORKDIR if args.demo else DEFAULT_WORKDIR))
+    print(BANNER.format(v=__version__) + "\n")
+    try:
+        return {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
+                "auth": cmd_auth, "dates": cmd_dates}[args.command](args, workdir)
+    except QuotaExceeded as e:
+        when = "now (the demo fast-forwards the clock)" if args.demo else f"after {_resume_at(e.retry_after)}"
+        print(f"Spotify's daily limit is reached before {args.command} could finish. Nothing changed.\n"
+              f"Run it again {when}.")
+        return EXIT_QUOTA

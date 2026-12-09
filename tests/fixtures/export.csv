@@ -1,0 +1,4 @@
+﻿title,artist,album,isrc,platform,trackId,duration,addedDate,url,somethingNew
+Paper Lanterns,Mira Vale,Low Tide,ZZDEM0000001,tidal,1001,214,,https://example.invalid/1001,x
+Static Bloom (Night Edit),The Gentle Machines,Signal,ZZDEM0000002,tidal,1002,198,,https://example.invalid/1002,y
+Northbound,"Oskar Lind, Ada Quill",Northbound,ZZDEM0000003,tidal,1003,245,,https://example.invalid/1003,z
