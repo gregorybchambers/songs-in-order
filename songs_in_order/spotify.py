@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Real Spotify backend: Authorization Code with PKCE on a loopback redirect, no client secret.
 
 Each user creates their own Spotify developer app (Development mode / Personal tier) and puts

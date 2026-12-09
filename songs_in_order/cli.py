@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Command line: check, plan, apply, verify (+ auth, dates). Run with --demo to try it offline."""
 from __future__ import annotations
 

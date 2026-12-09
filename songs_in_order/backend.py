@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """What the tool needs from Spotify, so the real API and the demo's fake share one seam."""
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Demo data: a fictional export and a fake Spotify library that exercise every path.
 
 Everything here is made up: song titles, artists, ISRCs and ids. With --source, the fake

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """An in-memory Spotify for --demo: no network, no account, nothing real is touched.
 
 State lives in <workdir>/fake_spotify.json so a demo run can stop at the (small, fake)

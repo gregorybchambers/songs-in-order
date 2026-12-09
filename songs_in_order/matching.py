@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Pair source rows with Spotify likes.
 
 A pair is "good" when it is the same recording: ISRC equal, or the same title core,

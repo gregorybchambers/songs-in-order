@@ -144,7 +144,7 @@ withdrawn at any time, and this tool may stop working without notice. See
 
 ## License
 
-Copyright (C) 2026 Gregory Chambers. This program is free software: you can redistribute
+Copyright (C) 2026 Gregory B. Chambers. This program is free software: you can redistribute
 it and/or modify it under the terms of the GNU Affero General Public License as published
 by the Free Software Foundation, either version 3 of the License, or (at your option) any
 later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Read Liked Songs back and check the rebuild. Read-only. Writes verify_report.md."""
 from __future__ import annotations
 

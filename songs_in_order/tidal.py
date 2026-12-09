@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Optional TIDAL date adapter: read your real like dates from TIDAL.
 
 Soundiiz's TIDAL exports carry no like dates. This reads them from your TIDAL favorites

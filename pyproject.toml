@@ -9,6 +9,7 @@ description = "Rebuild Spotify Liked Songs in the order you liked them, from ano
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
+authors = [{ name = "Gregory B. Chambers" }]
 requires-python = ">=3.10"
 dependencies = ["requests>=2.31"]
 

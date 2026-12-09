@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Load a source export (Soundiiz JSON or CSV) into SourceTrack rows.
 
 Soundiiz publishes no schema or version for its exports, so fields are mapped by

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Build the save order and the removal list. Writes files; changes nothing on Spotify.
 
 Save order (oldest first):

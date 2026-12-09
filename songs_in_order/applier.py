@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 Gregory Chambers
+# Copyright (C) 2026 Gregory B. Chambers
 """Carry out a plan: snapshot, removals, re-saves, then late likes. Resumable.
 
 Every action is appended to run_log.csv as it happens. A re-run skips what the log
