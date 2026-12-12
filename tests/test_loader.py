@@ -44,3 +44,14 @@ def test_unsupported_extension(tmp_path):
     p.write_text("<a/>")
     with pytest.raises(ExportError):
         load_export(p)
+
+
+def test_soundiiz_youtube_music_export_loads_without_isrc():
+    # synthetic rows; keys as in a real Soundiiz YouTube Music export: platform ytmusic,
+    # no isrc, no position, unix addedDate
+    rows, info = load_export(FIX / "export_ytmusic.json")
+    assert info.rows == 3 and info.isrc_rows == 0 and info.dated_rows == 3
+    assert info.services == {"ytmusic": 3}
+    assert rows[2].added == dt.datetime.fromtimestamp(1794000000, dt.timezone.utc)
+    assert [r.track_id for r in rows] == ["zzDemoVid01", "zzDemoVid02", "zzDemoVid03"]
+    assert rows[1].isrc == "" and rows[2].isrc == "" and rows[0].duration == 214

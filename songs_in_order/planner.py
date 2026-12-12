@@ -10,6 +10,8 @@ Save order (oldest first):
     Spotify-only likes are left alone.
 Removals: likes that pair with a source song but are not its keeper, added on or after
 the transfer start (detected from the save burst, or --since), for the user to review.
+keep_before (--keep-before): likes added before this date are never re-saved or removed,
+in either mode, so they keep their dates.
 """
 from __future__ import annotations
 
@@ -115,13 +117,16 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path)
 
 
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
-               overrides: pathlib.Path | None = None) -> tuple[Plan, MatchResult]:
+               overrides: pathlib.Path | None = None, keep_before: str = "") -> tuple[Plan, MatchResult]:
     m = match(source, liked)
     ov = apply_overrides(m, liked, overrides) if overrides else {"new": {}, "keep_also": set()}
     dated = any(t.added for t in source)
     if dated:
         fill_dates(source)
     cutoff = iso(min(t.added for t in source)) if dated else ""
+    if keep_before:
+        keep_before = iso(parse_iso(keep_before))
+        cutoff = max(cutoff, keep_before)
     since = since or detect_transfer_start(liked, m)
 
     items = []   # (sort key, Step)
@@ -153,7 +158,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     if since:
         for j, lk in enumerate(liked):
             role = m.role[j]
-            if role in (EXTRA, OTHER) and lk.added_at >= since and lk.id not in ov["keep_also"] and lk.id not in seen:
+            if role in (EXTRA, OTHER) and lk.added_at >= max(since, keep_before) and lk.id not in ov["keep_also"] and lk.id not in seen:
                 rows = ",".join(map(str, m.rows_for.get(j, [])))
                 removals.append(Step(0, "remove", lk.id, lk.title, lk.artist, rows, lk.added_at,
                                      "extra copy of the same mix" if role == EXTRA else "other version"))

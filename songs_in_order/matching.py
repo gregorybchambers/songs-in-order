@@ -32,12 +32,15 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def title_parts(title: str) -> tuple[str, frozenset]:
+def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
+    """Title core and mix words. With artists, a video-style "Artist - Title" drops the artist."""
     t = unicodedata.normalize("NFKC", title or "")
     segs = re.findall(r"[\(\[]([^\)\]]+)[\)\]]", t)
     core = re.sub(r"[\(\[][^\)\]]+[\)\]]", " ", t)
     m = re.search(r"\s[-–]\s(.+)$", core)
-    if m:
+    if m and artists and norm(core[:m.start()]) in artists:
+        core = m.group(1)
+    elif m:
         segs.append(m.group(1))
         core = core[:m.start()]
     mix = set()
@@ -50,8 +53,11 @@ def title_parts(title: str) -> tuple[str, frozenset]:
     return norm(core), frozenset(mix)
 
 
+CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"
+
+
 def artist_set(a: str) -> set:
-    return {norm(x) for x in re.split(r"[,;]", a or "") if norm(x)}
+    return {norm(CHANNEL_SUFFIX.sub("", x.strip())) for x in re.split(r"[,;]", a or "")} - {""}
 
 
 def _mix_compatible(a: frozenset, b: frozenset) -> bool:
@@ -94,7 +100,10 @@ class MatchResult:
 
 
 def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
-    S = [(title_parts(t.title), artist_set(t.artist)) for t in source]
+    S = []
+    for t in source:
+        arts = artist_set(t.artist)
+        S.append((title_parts(t.title, arts), arts))
     L = [(title_parts(t.title), artist_set(t.artist)) for t in liked]
     by_isrc, by_core = collections.defaultdict(list), collections.defaultdict(list)
     for j, t in enumerate(liked):
