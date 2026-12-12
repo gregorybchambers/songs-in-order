@@ -74,6 +74,9 @@ You need Python 3.10+, Spotify Premium, a terminal, and about 15 minutes of setu
 1. **Export your likes.** Use Soundiiz to export your old service's liked/favorite tracks
    as JSON or CSV ([Soundiiz guide](https://soundiiz.com/tutorial/export-soundiiz-to-json)).
    Keep the file's order: newest like first. Run `songs-in-order check --source FILE`.
+   YouTube Music exports work too. They usually carry no ISRC, so songs are paired by title,
+   artist and length ("Name - Topic" channel names are handled), and `unmatched.csv` may be
+   longer than with other services.
 2. **Create your own Spotify app** at Spotify for Developers
    ([getting started](https://developer.spotify.com/documentation/web-api/tutorials/getting-started)).
    Add yourself as its user. Set the redirect URI to exactly `http://127.0.0.1:8888/callback`
@@ -91,6 +94,11 @@ You need Python 3.10+, Spotify Premium, a terminal, and about 15 minutes of setu
    - Read `removals.csv`. Delete any row to keep that song.
    - `unmatched.csv` lists songs with no Spotify match. To fix one, create
      `overrides.csv` with `source_row,spotify_id` (the id from the song's Spotify link).
+   - Liked songs on Spotify long before your export that you want left exactly as they are?
+     Add `--keep-before YYYY-MM-DD`: likes added before that date are never re-saved or
+     removed. This matters most when your export has no dates.
+   - Already ran a rebuild or a transfer earlier? Pass `--since YYYY-MM-DD` (the day of this
+     transfer) so only copies added by it are proposed for removal.
    - Want to see the writes without making them? `songs-in-order apply --dry-run` uses
      read-only access and prints each would-be change.
 6. **Apply:** `songs-in-order apply`. It asks you to type `yes`, takes a snapshot, removes

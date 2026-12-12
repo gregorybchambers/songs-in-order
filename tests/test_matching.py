@@ -30,3 +30,16 @@ def test_older_like_wins_a_tie():
     liked = [L("new", "Song", "ZZ1", added="2026-11-20T10:00:00Z"), L("old", "Song", "ZZ1", added="2015-01-01T00:00:00Z")]
     m = match(src, liked)
     assert liked[m.keeper[0]].id == "old"
+
+
+def test_youtube_channel_names_and_video_titles_match_without_isrc():
+    from songs_in_order.matching import KEEP, match
+    from songs_in_order.model import LikedTrack, SourceTrack
+    src = [SourceTrack(0, "Northbound", "Oskar Lind - Topic", duration=245),
+           SourceTrack(1, "Mira Vale - Paper Lanterns (Official Video)", "Mira Vale", duration=214),
+           SourceTrack(2, "Paper Lanterns - Radio Edit", "Mira Vale", duration=180)]
+    liked = [LikedTrack("n", "2026-12-12T10:00:00Z", "Northbound", "Oskar Lind", duration=246),
+             LikedTrack("p", "2026-12-12T10:00:01Z", "Paper Lanterns", "Mira Vale", duration=214)]
+    m = match(src, liked)
+    assert m.keeper == {0: 0, 1: 1} and m.role == {0: KEEP, 1: KEEP}
+    assert m.status(2) == "ONLY_OTHER_VERSION_LIKED"      # a radio edit is still not the album mix

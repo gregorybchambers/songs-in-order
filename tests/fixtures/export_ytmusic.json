@@ -1,0 +1,5 @@
+[
+ {"platform": "youtubemusic", "type": "track", "id": "zzDemoVid01", "title": "Paper Lanterns", "artist": "Mira Vale", "album": "Low Tide", "isrc": "", "duration": "214", "trackLink": "https://example.invalid/v1", "position": "0", "shareUrls": []},
+ {"platform": "youtubemusic", "type": "track", "id": "zzDemoVid02", "title": "Static Bloom (Night Edit)", "artist": "The Gentle Machines", "album": "", "duration": "198", "trackLink": "https://example.invalid/v2", "position": "1", "shareUrls": []},
+ {"platform": "youtubemusic", "type": "track", "id": "zzDemoVid03", "title": "Northbound", "artist": "Oskar Lind - Topic", "album": "Northbound", "isrc": null, "duration": "245", "trackLink": "https://example.invalid/v3", "position": "2", "shareUrls": []}
+]

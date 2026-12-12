@@ -76,7 +76,8 @@ def cmd_plan(args, workdir):
     liked = backend.liked()
     print(f"Liked Songs on {backend.name}: {len(liked)}\n")
     overrides = workdir / "overrides.csv"
-    plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides)
+    plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
+                         keep_before=args.keep_before or "")
     write_plan_files(plan, workdir)
     print(summary(plan))
     print(f"\nWrote {workdir}/plan.csv, removals.csv and unmatched.csv. Nothing on Spotify changed.\n"
@@ -131,6 +132,7 @@ def main(argv=None) -> int:
     ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify")
     ap.add_argument("--dry-run", action="store_true", help="real account, read-only: print what would change")
     ap.add_argument("--since", help="propose removals only for likes added on/after this date (YYYY-MM-DD)")
+    ap.add_argument("--keep-before", help="never re-save or remove likes added before this date (YYYY-MM-DD)")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")

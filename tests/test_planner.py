@@ -60,3 +60,14 @@ def test_fill_dates_keeps_order():
     src = [S(0, "x", "1", None), S(1, "y", "2", a), S(2, "z", "3", None)]
     assert fill_dates(src) == 2
     assert src[0].added > src[1].added > src[2].added
+
+
+def test_keep_before_protects_old_likes_in_order_only_mode():
+    src = [S(0, "B", "Z2"), S(1, "A", "Z1")]
+    liked = [L("b", "B", "Z2", "2026-11-20T10:00:01Z"), L("a_old", "A", "Z1", "2015-01-01T00:00:00Z"),
+             L("a_dup", "A", "Z1", "2014-06-01T00:00:00Z")]
+    plan, _ = build_plan(src, liked, since="2010-01-01")
+    assert [s.spotify_id for s in plan.saves] == ["a_dup", "b"]   # without the flag, a 2014 like is re-saved
+    plan, _ = build_plan(src, liked, since="2010-01-01", keep_before="2016-05-12")
+    assert [s.spotify_id for s in plan.saves] == ["b"] and plan.removals == []
+    assert plan.untouched == 2 and plan.cutoff.startswith("2016-05-12")
