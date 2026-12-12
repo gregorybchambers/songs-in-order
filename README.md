@@ -1,7 +1,8 @@
 # songs-in-order
 
 > **Unofficial. Use at your own risk.**
-> This project is not affiliated with, endorsed by, or supported by Spotify, TIDAL or Soundiiz.
+> This project is not affiliated with, endorsed by, or supported by Spotify, Soundiiz, TIDAL, YouTube Music
+> or any other music service.
 > It is provided "as is", without warranty of any kind, under the GNU AGPL-3.0-or-later; see [LICENSE](LICENSE).
 
 ## Why this exists

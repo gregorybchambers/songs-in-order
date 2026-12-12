@@ -20,7 +20,7 @@ from .verify import verify
 DEFAULT_WORKDIR = "songs-in-order-run"
 DEMO_WORKDIR = "songs-in-order-demo"
 
-BANNER = ("songs-in-order {v}: unofficial, not affiliated with Spotify, TIDAL or Soundiiz. "
+BANNER = ("songs-in-order {v}: unofficial, not affiliated with Spotify, Soundiiz or any other music service. "
           "Provided as is, without warranty (AGPL-3.0-or-later).")
 
 
