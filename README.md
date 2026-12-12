@@ -74,7 +74,7 @@ You need Python 3.10+, Spotify Premium, a terminal, and about 15 minutes of setu
 1. **Export your likes.** Use Soundiiz to export your old service's liked/favorite tracks
    as JSON or CSV ([Soundiiz guide](https://soundiiz.com/tutorial/export-soundiiz-to-json)).
    Keep the file's order: newest like first. Run `songs-in-order check --source FILE`.
-   YouTube Music exports work too. They usually carry no ISRC, so songs are paired by title,
+   YouTube Music exports work too (Soundiiz's include like dates). They carry no ISRC, so songs are paired by title,
    artist and length ("Name - Topic" channel names are handled), and `unmatched.csv` may be
    longer than with other services.
 2. **Create your own Spotify app** at Spotify for Developers

@@ -14,7 +14,7 @@ import json
 import pathlib
 from collections import Counter
 
-from .model import UTC, ExportInfo, SourceTrack, parse_iso
+from .model import UTC, ExportInfo, SourceTrack, iso, parse_iso
 
 ALIASES = {
     "title": ("title", "name", "track", "trackName"),
@@ -115,6 +115,8 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
     info = ExportInfo(
         path=str(path), format=fmt, columns=columns, rows=len(tracks), dated_rows=len(dated),
         isrc_rows=sum(1 for t in tracks if t.isrc),
+        oldest=iso(min(t.added for t in dated)) if dated else "",
+        newest=iso(max(t.added for t in dated)) if dated else "",
         services=dict(Counter(str(_pick(r, "platform") or "unknown") for r in raw)), warnings=warnings)
     return tracks, info
 
@@ -125,7 +127,8 @@ def describe(info: ExportInfo) -> str:
         f"  format: {info.format}; columns: {', '.join(info.columns)}",
         f"  rows: {info.rows}; services: {', '.join(f'{k} {v}' for k, v in info.services.items())}",
         f"  with ISRC: {info.isrc_rows} ({100 * info.isrc_rows // max(info.rows, 1)}%)",
-        f"  with like date: {info.dated_rows}" + ("" if info.dated_rows else
+        f"  with like date: {info.dated_rows}" + (f" (oldest {info.oldest[:10]}, newest {info.newest[:10]})"
+            if info.dated_rows else
             "  (order only: songs keep their order, but can't be interleaved with Spotify likes by date)"),
     ]
     lines += [f"  note: {w}" for w in info.warnings]

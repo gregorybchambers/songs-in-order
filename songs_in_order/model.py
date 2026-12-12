@@ -72,5 +72,7 @@ class ExportInfo:
     rows: int
     dated_rows: int
     isrc_rows: int
+    oldest: str = ""           # ISO, oldest like date in the export ("" when undated)
+    newest: str = ""
     services: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
