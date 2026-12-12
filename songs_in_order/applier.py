@@ -25,8 +25,11 @@ def _now() -> str:
 
 
 class RunLog:
-    def __init__(self, workdir: pathlib.Path):
+    """persist=False (dry run): reads the real log, so progress shows, but writes nothing to it."""
+
+    def __init__(self, workdir: pathlib.Path, persist: bool = True):
         self.path = workdir / "run_log.csv"
+        self.persist = persist
         self.rows = []
         if self.path.exists():
             with open(self.path, encoding="utf-8", newline="") as f:
@@ -42,13 +45,17 @@ class RunLog:
         return None
 
     def add(self, kind: str, sid: str, status, title: str = "") -> None:
+        if self.persist:
+            self._append(kind, sid, status, title)
+        self.rows.append(dict(zip(LOG_COLS, [kind, sid, str(status), _now(), title])))
+
+    def _append(self, kind: str, sid: str, status, title: str) -> None:
         new = not self.path.exists()
         with open(self.path, "a", encoding="utf-8", newline="") as f:
             w = csv.writer(f)
             if new:
                 w.writerow(LOG_COLS)
             w.writerow([kind, sid, status, _now(), title])
-        self.rows.append(dict(zip(LOG_COLS, [kind, sid, str(status), _now(), title])))
 
 
 def _resume_at(seconds: int) -> str:
@@ -71,7 +78,7 @@ def find_late_likes(backend: Backend, log: RunLog, plan: Plan) -> list[LikedTrac
 
 def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: pathlib.Path,
                leave_late_likes: bool = False, log_every: int = 50) -> int:
-    log = RunLog(workdir)
+    log = RunLog(workdir, persist=backend.writes)
     state_path = workdir / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"late_likes": []}
     try:
@@ -87,7 +94,8 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         fresh = [t for t in late if t.id not in planned and t.id not in known]
         if fresh:
             state["late_likes"] += [t.to_dict() for t in fresh]
-            state_path.write_text(json.dumps(state, indent=1))
+            if backend.writes:
+                state_path.write_text(json.dumps(state, indent=1))
             names = "; ".join(f"{t.title} - {t.artist}" for t in fresh)
             if leave_late_likes:
                 print(f"{len(fresh)} song(s) were liked since the last run; leaving them where they are: {names}")

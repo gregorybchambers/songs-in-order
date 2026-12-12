@@ -58,3 +58,29 @@ def test_limit_during_verify_is_a_clean_stop(tmp_path, capsys):
     assert run(tmp_path, "verify") == EXIT_QUOTA
     assert "Run it again now" in capsys.readouterr().out
     assert run(tmp_path, "verify") == 0
+
+
+def test_dry_run_apply_leaves_no_progress_behind(tmp_path):
+    """A dry run must not log its would-be writes: a later real apply would skip them as done."""
+    from songs_in_order.applier import apply_plan
+    from songs_in_order.cli import _load_plan
+    from songs_in_order.fake import FakeSpotify
+    from songs_in_order.planner import reviewed_removals
+
+    class DryFake(FakeSpotify):                     # reads the fake library, writes nothing
+        name, writes = "dry", False
+
+        def save(self, spotify_id):
+            return 200
+
+        def remove(self, spotify_ids):
+            return 200
+
+        def pace(self):
+            pass
+
+    assert run(tmp_path, "plan") == 0
+    plan = _load_plan(tmp_path)
+    assert apply_plan(plan, reviewed_removals(plan, tmp_path), DryFake(tmp_path), tmp_path) == 0
+    assert not (tmp_path / "run_log.csv").exists() and not (tmp_path / "state.json").exists()
+    assert run(tmp_path, "apply") == EXIT_QUOTA     # the real apply still has every save to do
