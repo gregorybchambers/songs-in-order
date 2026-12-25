@@ -4,129 +4,128 @@
 > This project is not affiliated with, endorsed by, or supported by Spotify, Soundiiz or any other music service.
 > It is provided "as is", without warranty of any kind, under the GNU AGPL-3.0-or-later; see [LICENSE](LICENSE).
 
-## Why this exists
+Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-So you're moving to Spotify. A transfer service like Soundiiz does the heavy lifting:
-it reads years of likes from your old service and finds each song on Spotify. Then you
-open Liked Songs and something is off.
+You used a transfer service like Soundiiz to bring years of likes to Spotify, and something is off. Songs show up two or three times, a remix has replaced the version you liked, and the order is gone. songs-in-order compares an export from your old service with your Liked Songs, picks the best version of each song you have there, removes the extra copies you approve, and saves everything again in the right order.
 
-The same song shows up two or three times. One copy is explicit, another is clean, a
-third is a different release of the same track. Here and there a remix or radio edit
-has stood in for the version you actually liked. And the order is gone: years of likes
-now sit in a few big blocks, stamped with the days you ran the transfer.
+**It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates.
 
-None of that is really the transfer's fault. Spotify's catalog often holds several
-releases of one recording, a matcher has to pick one, and if you run a transfer more
-than once (we did) each run adds its own copies.
+**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild has not yet been run with it.
 
-In our case, 778 liked songs on TIDAL had turned into 1,681 Liked Songs on Spotify,
-including years of likes that started on Spotify itself. Sorting it out meant removing
-136 extra copies of the same mix, 5 wrong mixes and 1 clean copy that should have been
-explicit.
+## Before you start
 
-songs-in-order is the part that's left. It matches each song in your export to the one
-Spotify version that fits (same recording, explicit when there is one), removes the
-extra copies once you've reviewed the list, and rebuilds Liked Songs in the order you
-liked them. Older Spotify likes stay untouched underneath.
+**To try the demo:** git, Python 3.10 or later (`python3 --version`) and a terminal. No account needed.
 
-## What this does to your library
+**To use it on your own library**, also:
 
-- It re-saves songs in your Spotify Liked Songs, oldest like first, one per second.
-- Likes older than the first like in your export are not touched.
-- It removes extra copies only from a list you review and confirm, and it saves a
-  snapshot of Liked Songs first.
-- It runs only on your computer, with your own Spotify developer app.
-  No data or tokens leave your machine.
+- your likes already transferred to Spotify. This tool doesn't search Spotify for missing songs
+- an export of the same likes from your old service, as JSON or CSV. Soundiiz can make one on a paid plan
+- Spotify Premium, and about 15 minutes to set up access
+- patience: Spotify limits how much an app can change. It stopped our test run after about 727 songs, so a big library takes more than one day
 
-## A heads-up about dates
+**What it touches:** your Liked Songs, never your playlists. It re-saves the songs in your export, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL, if you ask it to).
 
-The bad news first: your original like dates won't come along. Spotify lets apps add a
-song to Liked Songs but not say when you liked it, so every song this tool re-saves is
-stamped with the day you run it. The good news: the order is yours. Songs are saved
-oldest first, a second apart, so Liked Songs sorted by "Date added" plays back in the
-order you actually liked them. Older Spotify likes that predate your export keep their
-real dates and stay underneath.
+## Quick start: try the demo
 
-## Try it first (no account, no files leave your machine)
+This uses made-up songs and a pretend Spotify, so nothing real can change.
 
-```sh
-pip install -e .
-songs-in-order check --demo     # a fictional export
-songs-in-order plan --demo      # what would change, against a fake Spotify library
-songs-in-order apply --demo     # stops at a small fake daily limit...
-songs-in-order apply --demo     # ...and resumes, moving a "late like" back on top
-songs-in-order verify --demo
+1. Get the code:
+
+   ```sh
+   git clone https://github.com/gregorybchambers/songs-in-order.git
+   cd songs-in-order
+   ```
+
+2. Install it in its own space (on Windows, the second line is `.venv\Scripts\activate`):
+
+   ```sh
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -e .
+   ```
+
+3. See what would change:
+
+   ```sh
+   songs-in-order plan --demo
+   ```
+
+4. Make the changes. Type `yes` when it asks. It stops partway on purpose, to show you the daily limit:
+
+   ```sh
+   songs-in-order apply --demo
+   ```
+
+5. Finish, then check the result:
+
+   ```sh
+   songs-in-order apply --demo
+   songs-in-order verify --demo
+   ```
+
+**You should see**, among other lines:
+
+```
+## Order of the rebuilt songs: OK
+## Untouched likes keep their dates: 4/4
+## Removed copies gone: 7/7
+## Repeated songs: none
+**Result: PASS**
 ```
 
-See your own export go through the same demo, still offline:
+## Step by step: your own library
 
-```sh
-songs-in-order check --source my_export.csv
-songs-in-order plan --demo --source my_export.csv --workdir songs-in-order-demo-mine
-```
+[Rebuild your own library](docs/your-library.md) takes you through each task:
 
-(`python -m songs_in_order ...` works too, without installing.)
+1. [Check your export](docs/your-library.md#1-check-your-export)
+2. [Connect Spotify](docs/your-library.md#2-connect-spotify)
+3. [Plan, and review what goes](docs/your-library.md#3-plan-and-review-what-goes)
+4. [Rebuild your Liked Songs](docs/your-library.md#4-rebuild-your-liked-songs)
+5. [Check the result](docs/your-library.md#5-check-the-result)
 
-## Using it for real
+Nothing on Spotify changes until step 4, and it asks you first.
 
-You need Python 3.10+, Spotify Premium, a terminal, and about 15 minutes of setup.
+## What you see and can do
 
-1. **Export your likes.** Use Soundiiz to export your old service's liked/favorite tracks
-   as JSON or CSV ([Soundiiz guide](https://soundiiz.com/tutorial/export-soundiiz-to-json)).
-   Keep the file's order: newest like first. Run `songs-in-order check --source FILE`.
-   YouTube Music exports work too (Soundiiz's include like dates). They carry no ISRC, so songs are paired by title,
-   artist and length ("Name - Topic" channel names are handled), and `unmatched.csv` may be
-   longer than with other services.
-2. **Create your own Spotify app** at Spotify for Developers
-   ([getting started](https://developer.spotify.com/documentation/web-api/tutorials/getting-started)).
-   Add yourself as its user. Set the redirect URI to exactly `http://127.0.0.1:8888/callback`
-   (Spotify does not allow `localhost`; see [redirect URIs](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri)).
-   Copy `.env.example` to `.env` and paste the app's client id. No client secret is needed.
-3. **Log in:** `songs-in-order auth`. Your browser opens; approve. The login is cached in
-   `songs-in-order-run/` and lasts about six months.
-4. **Optional, TIDAL only: real like dates.** Soundiiz's TIDAL exports have no dates, so
-   order comes from the file alone and your Spotify-only likes can't be woven in by date.
-   `pip install -e ".[tidal]"` then `songs-in-order dates --source FILE` reads your dates
-   from TIDAL with the community [tidalapi](https://github.com/tamland/python-tidal) library
-   (unofficial; it may break when TIDAL changes).
-5. **Plan:** `songs-in-order plan --source FILE`. Nothing changes on Spotify. It writes
-   `plan.csv`, `removals.csv` and `unmatched.csv` to `songs-in-order-run/`.
-   - Read `removals.csv`. Delete any row to keep that song.
-   - `unmatched.csv` lists songs with no Spotify match. To fix one, create
-     `overrides.csv` with `source_row,spotify_id` (the id from the song's Spotify link).
-   - Liked songs on Spotify long before your export that you want left exactly as they are?
-     Add `--keep-before YYYY-MM-DD`: likes added before that date are never re-saved or
-     removed. This matters most when your export has no dates.
-   - Already ran a rebuild or a transfer earlier? Pass `--since YYYY-MM-DD` (the day of this
-     transfer) so only copies added by it are proposed for removal.
-   - Want to see the writes without making them? `songs-in-order apply --dry-run` uses
-     read-only access and prints each would-be change.
-6. **Apply:** `songs-in-order apply`. It asks you to type `yes`, takes a snapshot, removes
-   the reviewed copies, then re-saves in order.
-7. **Verify:** `songs-in-order verify` reads Liked Songs back and writes `verify_report.md`.
+| Command | What it does | Changes Spotify? |
+|---|---|---|
+| `check` | reads your export and reports what is in it | No |
+| `auth` | logs you in to Spotify | No |
+| `dates` | gets like dates from TIDAL | No |
+| `plan` | works out what to re-save and remove | No |
+| `apply` | makes the changes, and carries on where it stopped | **Yes** |
+| `verify` | compares Liked Songs with the plan | No |
 
-## Daily limit and resuming
+Add `--demo` to `check`, `plan`, `apply` or `verify` to practice. More options are in [Fine-tune your plan](docs/fine-tune.md).
 
-Spotify caps how many calls a personal developer app can make per day. The cap is not
-published; on our test run it stopped after about 727 saves. Larger libraries take more
-than one day, and that's expected.
+Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`):
 
-- `plan` tells you how many saves are needed and roughly how many days that is.
-- When Spotify says the daily limit is reached, `apply` stops on its own, prints the
-  local time it can continue, and exits (code 75). Nothing is lost.
-- Run `apply` again after that time. It reads its log, skips everything already done,
-  and carries on from the next song. Running it early is harmless: it stops again.
-- Liked something new between runs? No problem: `apply` spots it, finishes the rebuild,
-  then moves your new likes back above the rebuilt history, in order
-  (`--leave-late-likes` turns this off).
-- Other apps on your developer account share the same limit, so pause them too.
-- Run `verify` after the last `apply`; it reads your whole library, which also counts.
+| File | What it's for |
+|---|---|
+| `plan.csv` | every planned change, in order. Editing it does nothing |
+| `removals.csv` | songs to remove. You edit this one |
+| `unmatched.csv` | songs in your export with no match in Liked Songs |
+| `snapshot.json` | your likes before the first change. Keep it |
+| `run_log.csv` | everything done so far. It needs this to resume |
+| `verify_report.md` | the last check |
 
-## Undo
+## When something goes wrong
 
-`songs-in-order-run/snapshot.json` lists every like as it was before the first `apply`,
-and `run_log.csv` records every change. Removed songs can be liked again from their
-ids. Original like dates can't be restored by any app, which is why the tool asks first.
+- **`Spotify's daily limit is reached`**: nothing is lost. Run the same command again after the time shown. Other apps on your Spotify developer account share the limit, so pause them.
+- **`Set SPOTIFY_CLIENT_ID in .env`**: [connect Spotify](docs/your-library.md#2-connect-spotify), and run commands from the folder that holds `.env`.
+- **`No plan in songs-in-order-run/. Run plan first.`**: run `plan`, from the same folder as before.
+- **`no transfer burst found`**: it could not tell when your transfer happened, so it proposes no removals. [Give it the date](docs/fine-tune.md#remove-copies-from-one-transfer-only).
+- **`actions failed`**: run `apply` again to retry them.
+- **You need to stop partway:** press Ctrl+C. The error text that appears is harmless. Run `apply` to carry on.
+- **You liked new songs between runs:** `apply` moves them back to the top at the end.
+- **You want a removed song back:** see [Undo a removal](docs/your-library.md#undo-a-removal).
+
+## Get help
+
+Support: none. Issues may be read; nothing is promised. Spotify's and TIDAL's APIs can change or be
+withdrawn at any time, and this tool may stop working without notice. Never post your export, your
+`.env` or anything from `songs-in-order-run/`, which holds your listening history and your login. See
+[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Credits
 
@@ -143,12 +142,6 @@ By using this tool with Spotify you agree that:
   Platform, Service or Content.
 - You, not Spotify, are responsible for your use of this tool.
 - Spotify is a third-party beneficiary of these terms and may enforce them.
-
-## Support
-
-None. Issues may be read; nothing is promised. Spotify's and TIDAL's APIs can change or be
-withdrawn at any time, and this tool may stop working without notice. See
-[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
