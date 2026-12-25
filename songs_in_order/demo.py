@@ -13,7 +13,6 @@ import hashlib
 import json
 import pathlib
 
-from .loader import load_export
 from .model import UTC, SourceTrack, iso
 
 TODAY = dt.datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
@@ -123,15 +122,18 @@ def fake_library(source: list[SourceTrack], daily_limit: int | None = None) -> d
             "liked": liked, "catalog": catalog, "late_likes_pending": late}
 
 
-def init_demo(workdir: pathlib.Path, source_path: str | None = None, force: bool = False) -> pathlib.Path:
-    """Create the demo workdir (export + fake library) unless it exists. Returns the export path."""
+def demo_export(workdir: pathlib.Path) -> pathlib.Path:
+    """The path of the fictional export, written on first use."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    export = workdir / "demo_export.json"
+    if not export.exists():
+        export.write_text(json.dumps(builtin_export(), indent=1), encoding="utf-8")
+    return export
+
+
+def init_demo(workdir: pathlib.Path, source: list[SourceTrack]) -> None:
+    """Create the fake library from the source rows, unless it exists."""
     workdir.mkdir(parents=True, exist_ok=True)
     state = workdir / "fake_spotify.json"
-    export = pathlib.Path(source_path) if source_path else workdir / "demo_export.json"
-    if state.exists() and not force:
-        return export
-    if not source_path:
-        export.write_text(json.dumps(builtin_export(), indent=1), encoding="utf-8")
-    source, _ = load_export(export)
-    state.write_text(json.dumps(fake_library(source), indent=1), encoding="utf-8")
-    return export
+    if not state.exists():
+        state.write_text(json.dumps(fake_library(source), indent=1), encoding="utf-8")

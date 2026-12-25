@@ -13,7 +13,7 @@ import json
 import pathlib
 
 from .backend import Backend
-from .matching import artist_set, match, search_terms, title_parts
+from .matching import comparable, match, search_terms
 from .model import LikedTrack, SourceTrack
 
 
@@ -32,6 +32,8 @@ class Finder:
         self.searched = 0
 
     def __call__(self, t: SourceTrack) -> LikedTrack | None:
+        if t.spotify_id:                            # the export already names the track
+            return LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration)
         key = (t.isrc, t.title, t.artist, t.album, t.duration)
         if key not in self.known:
             found = self._search(t)
@@ -55,9 +57,7 @@ class Finder:
 
 
 def _best(t: SourceTrack, results: list[LikedTrack]) -> LikedTrack | None:
-    artists = artist_set(t.artist)
-    if not artists or not title_parts(t.title, artists)[0]:
-        # nothing left to compare (a title or artist in another script): only the ISRC can tell
+    if not comparable(t):                           # only the ISRC can tell
         results = [r for r in results if t.isrc and r.isrc.upper() == t.isrc]
     j = match([t], results).keeper.get(t.row)
     return None if j is None else results[j]

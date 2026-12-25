@@ -40,7 +40,7 @@ Use this if you ran an earlier transfer or rebuild, or if `plan` found no transf
 
 Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist, mix and length.
 
-1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number.
+1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number. When you combine exports, it counts through the combined list.
 2. In Spotify, copy the song's link. The id is the part after `/track/`, before any `?`. The song doesn't have to be liked yet.
 3. Create `songs-in-order-run/overrides.csv`:
 
@@ -66,6 +66,34 @@ Soundiiz's TIDAL exports have no dates. This reads them with the community [tida
 **You should see:** `Using like dates from dates.csv (date adapter).`
 
 If you export from TIDAL again, repeat step 2: the dates are tied to the file's rows.
+
+## Combine several exports
+
+Use this if your likes are spread over more than one service. The songs are put in one order by like date. A song that is in more than one export is kept once, at the date you first liked it.
+
+Every export needs like dates. If one of them is a TIDAL export without dates, [fetch its dates](#get-real-like-dates-from-tidal) first.
+
+1. Check them together, with one `--source` for each file:
+
+   ```sh
+   songs-in-order check --source tidal.json --source youtube.json
+   ```
+
+2. Run `plan` with the same `--source` options, plus any others you use:
+
+   ```sh
+   songs-in-order plan --source tidal.json --source youtube.json --add-missing
+   ```
+
+**You should see:** a `Combined` line with the number of songs, the oldest and newest like, and how many were in more than one export.
+
+**Already did a rebuild with this tool?** Its songs now carry the date of that rebuild, so use its `plan.csv` as one of the sources to keep the order it had. Give the new rebuild its own folder:
+
+```sh
+songs-in-order plan --source songs-in-order-run/plan.csv --source youtube.json --workdir songs-in-order-combined --since YYYY-MM-DD
+```
+
+Replace `YYYY-MM-DD` with today's date, or the day of a transfer you made after that rebuild. Without `--since`, the earlier rebuild is taken for a transfer. Add `--workdir songs-in-order-combined` to `apply` and `verify` too. This works only if the export behind the earlier rebuild had dates.
 
 ## Use a YouTube Music export
 

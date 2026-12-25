@@ -6,7 +6,7 @@
 
 Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-It works from an export of your old likes, and starts from wherever you are:
+It works from an export of your old likes, or [several exports combined](docs/fine-tune.md#combine-several-exports), and starts from wherever you are:
 
 - **You haven't moved your likes yet.** It finds each song on Spotify and likes it, oldest first.
 - **You already used a transfer service like Soundiiz, and something is off.** Songs show up two or three times, a remix has replaced the version you liked, and the order is gone. It picks the best version of each song, removes the extra copies you approve, adds the songs the transfer missed if you ask, and saves everything again in the right order.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Repeat `--source` to combine several exports into one order by like date. A song in more than
+  one export is kept once, at its first like. Every export needs dates; `dates.csv` is used
+  for the one that has none.
+- An earlier rebuild's `plan.csv` can be a source, and songs that name a Spotify id are paired
+  with exactly that track.
 - `plan --add-missing`: no transfer to Spotify is needed first. Songs in the export that aren't
   in Liked Songs are looked up on Spotify (ISRC, then title and artist) and added in their
   place in the order. Review them in `additions.csv`. A plan stopped by the daily limit

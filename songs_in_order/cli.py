@@ -11,7 +11,8 @@ import sys
 from . import __version__
 from .applier import EXIT_QUOTA, _resume_at, apply_plan
 from .backend import QuotaExceeded
-from .demo import init_demo
+from .combine import combine
+from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
 from .planner import Plan, build_plan, new_likes, reviewed_removals, reviewed_saves, summary, write_plan_files
@@ -46,15 +47,29 @@ def _tz(name: str | None):
 
 
 def _source(args, workdir: pathlib.Path):
-    export = args.source
-    if args.demo:
-        export = str(init_demo(workdir, args.source))
-    if not export:
+    """The source rows, from one export or several combined, after printing what is in them."""
+    exports = args.source or ([str(demo_export(workdir))] if args.demo else [])
+    if not exports:
         raise SystemExit("Pass your export with --source FILE (JSON or CSV), or try --demo.")
-    source, info = load_export(export, _tz(args.csv_tz))
-    if apply_dates_file(source, workdir):
+    if (workdir / "plan.csv").resolve() in {pathlib.Path(p).resolve() for p in exports}:
+        raise SystemExit(f"{workdir}/plan.csv belongs to the rebuild in that folder. "
+                         "To build on it, plan the new one in another folder with --workdir.")
+    parts = []
+    for path in exports:
+        source, info = load_export(path, _tz(args.csv_tz))
+        print(describe(info))
+        parts.append((path, source))
+    undated = [source for _, source in parts if not any(t.added for t in source)]
+    if len(undated) == 1 and apply_dates_file(undated[0], workdir):
         print("Using like dates from dates.csv (date adapter).")
-    return source, info
+    if len(parts) > 1:
+        source, same = combine(parts)
+        print(f"Combined: {len(source)} songs from {len(parts)} exports"
+              + (f" (oldest like {source[-1].added:%Y-%m-%d}, newest {source[0].added:%Y-%m-%d})" if source else "")
+              + f"; {same} in more than one, kept once at the first like")
+    if args.demo:
+        init_demo(workdir, source)
+    return source
 
 
 def _load_plan(workdir: pathlib.Path) -> Plan:
@@ -67,14 +82,13 @@ def _load_plan(workdir: pathlib.Path) -> Plan:
 
 
 def cmd_check(args, workdir):
-    source, info = _source(args, workdir)
-    print(describe(info))
+    _source(args, workdir)
     return 0
 
 
 def cmd_plan(args, workdir):
-    source, info = _source(args, workdir)
-    print(describe(info) + "\n")
+    source = _source(args, workdir)
+    print()
     backend = _backend(args, workdir)
     liked = backend.liked()
     print(f"Liked Songs on {backend.name}: {len(liked)}\n")
@@ -129,16 +143,17 @@ def cmd_auth(args, workdir):
 
 
 def cmd_dates(args, workdir):
-    if not args.source:
-        raise SystemExit("Pass the TIDAL export with --source FILE.")
-    fetch_dates(args.source, workdir)
+    if len(args.source or []) != 1:
+        raise SystemExit("Pass the TIDAL export, and only that one, with --source FILE.")
+    fetch_dates(args.source[0], workdir)
     return 0
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__)
     ap.add_argument("command", choices=["check", "plan", "apply", "verify", "auth", "dates"])
-    ap.add_argument("--source", help="your export file (Soundiiz JSON or CSV)")
+    ap.add_argument("--source", action="append", metavar="FILE",
+                    help="your export file (Soundiiz JSON or CSV); repeat it to combine several into one like order")
     ap.add_argument("--workdir", help=f"where plan and logs go (default ./{DEFAULT_WORKDIR}, demo ./{DEMO_WORKDIR})")
     ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify")
     ap.add_argument("--dry-run", action="store_true", help="real account, read-only: print what would change")

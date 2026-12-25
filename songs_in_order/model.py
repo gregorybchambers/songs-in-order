@@ -20,6 +20,7 @@ class SourceTrack:
     duration: int = 0          # seconds
     track_id: str = ""         # id on the source service
     added: dt.datetime | None = None   # real like date (UTC), when known
+    spotify_id: str = ""       # when the export names the exact Spotify track
 
 
 @dataclass

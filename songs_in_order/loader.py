@@ -4,7 +4,8 @@
 
 Soundiiz publishes no schema or version for its exports, so fields are mapped by
 name with aliases, unknown fields are ignored, and a missing required field stops
-with a message naming it. Row order is like order, newest first.
+with a message naming it. Row order is like order, newest first. The plan.csv of an
+earlier rebuild can be read too: it holds that rebuild's order, dates and Spotify ids.
 """
 from __future__ import annotations
 
@@ -23,7 +24,8 @@ ALIASES = {
     "isrc": ("isrc",),
     "duration": ("duration", "durationSeconds"),
     "track_id": ("id", "trackId", "track_id"),
-    "added": ("addedDate", "added_at", "addedAt", "dateAdded"),
+    "spotify_id": ("spotify_id", "spotifyId"),
+    "added": ("addedDate", "added_at", "addedAt", "dateAdded", "real_date", "real_added_utc"),
     "position": ("position",),
     "platform": ("platform",),
 }
@@ -78,12 +80,13 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
     columns = sorted({k for r in raw for k in r})
     cols = set(columns)
     missing = [k for k in ("title", "artist") if not _has(cols, k)]
-    if not _has(cols, "isrc") and not _has(cols, "track_id"):
+    if not any(_has(cols, k) for k in ("isrc", "track_id", "spotify_id")):
         missing.append("isrc or track id")
     if missing:
         raise ExportError(f"{path}: required field(s) missing: {', '.join(missing)}. Columns found: {', '.join(columns)}")
 
     warnings = []
+    raw = [r for r in raw if r.get("kind") != "remove"]       # plan.csv: songs that rebuild took out
     if raw and _has(cols, "position"):               # JSON carries position; trust it over file order if present
         try:
             raw = sorted(raw, key=lambda r: int(_pick(r, "position") or 0))
@@ -99,18 +102,26 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
             dur = int(float(_pick(r, "duration") or 0))
         except ValueError:
             dur = 0
+        track_id = str(_pick(r, "track_id") or "")
+        on_spotify = str(_pick(r, "platform") or "").lower() == "spotify"
         tracks.append(SourceTrack(
             row=len(tracks), title=str(title), artist=str(artist or ""), album=str(_pick(r, "album") or ""),
-            isrc=str(_pick(r, "isrc") or "").upper(), duration=dur, track_id=str(_pick(r, "track_id") or ""),
+            isrc=str(_pick(r, "isrc") or "").upper(), duration=dur, track_id=track_id,
+            spotify_id=str(_pick(r, "spotify_id") or (track_id if on_spotify else "")),
             added=_parse_date(_pick(r, "added"), csv_tz)))
-    keys = Counter((t.isrc or t.track_id or t.title.lower()) for t in tracks)
+    keys = Counter((t.isrc or t.track_id or t.spotify_id or t.title.lower()) for t in tracks)
     dups = sum(c - 1 for c in keys.values() if c > 1)
     if dups:
         warnings.append(f"{dups} repeated rows (same ISRC or id); kept, each is matched on its own")
     dated = [t for t in tracks if t.added]
     if dated:
         breaks = sum(1 for a, b in zip(dated, dated[1:]) if a.added < b.added)
-        if breaks:
+        if 2 * breaks > len(dated) - 1:
+            tracks.reverse()
+            for n, t in enumerate(tracks):
+                t.row = n
+            warnings.append("the file is oldest first; read in reverse")
+        elif breaks:
             warnings.append(f"{breaks} rows are dated newer than the row above them; dates win over file order")
     info = ExportInfo(
         path=str(path), format=fmt, columns=columns, rows=len(tracks), dated_rows=len(dated),

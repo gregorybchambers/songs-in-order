@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Gregory B. Chambers
 """Pair source rows with Spotify likes.
 
-A pair is "good" when it is the same recording: ISRC equal, or the same title core,
+A pair is "good" when it is the same recording: Spotify id or ISRC equal, or the same title core,
 a shared artist, compatible mix words (remix, edit, live...) and a length within
 3 seconds. Each source row gets at most one keeper (best score, explicit preferred,
 then the older like). Other likes that pair with a source row are extra copies
@@ -67,6 +67,12 @@ def artist_set(a: str) -> set:
     return {norm(CHANNEL_SUFFIX.sub("", x.strip())) for x in re.split(r"[,;]", a or "")} - {""}
 
 
+def comparable(t: SourceTrack) -> bool:
+    """False when nothing is left to compare after norm (a title or artist in another script)."""
+    artists = artist_set(t.artist)
+    return bool(artists and title_parts(t.title, artists)[0])
+
+
 def search_terms(title: str, artist: str) -> tuple[str, str]:
     """What to type into a search: the title with its mix but no filler, and the first artist."""
     core, mix = _split_title(title, artist_set(artist))
@@ -114,11 +120,11 @@ class MatchResult:
 
 
 def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
-    S = []
-    for t in source:
+    def parts(t):
         arts = artist_set(t.artist)
-        S.append((title_parts(t.title, arts), arts))
-    L = [(title_parts(t.title), artist_set(t.artist)) for t in liked]
+        return title_parts(t.title, arts), arts
+    S, L = [parts(t) for t in source], [parts(t) for t in liked]
+    by_id = {t.id: j for j, t in enumerate(liked) if t.id}
     by_isrc, by_core = collections.defaultdict(list), collections.defaultdict(list)
     for j, t in enumerate(liked):
         if t.isrc:
@@ -130,14 +136,17 @@ def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
         (core, mix), arts = S[i]
         cands = set(by_isrc.get(t.isrc, [])) if t.isrc else set()
         cands |= {j for j in by_core.get(core, []) if not arts or arts & L[j][1]}
+        if t.spotify_id in by_id:
+            cands.add(by_id[t.spotify_id])
         for j in cands:
             s = liked[j]
+            id_same = bool(t.spotify_id) and s.id == t.spotify_id
             isrc_same = bool(t.isrc) and s.isrc.upper() == t.isrc
             dd = abs(s.duration - t.duration) if t.duration and s.duration else 0
             mix_ok = _mix_compatible(mix, L[j][0][1])
-            good = (dd <= 3 and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
+            good = id_same or (dd <= 3 and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
             album_same = norm(s.album) == norm(t.album)
-            score = 10 + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
+            score = 10 + 100 * id_same + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
             pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd))
 
     res = MatchResult(pairs=pairs)
