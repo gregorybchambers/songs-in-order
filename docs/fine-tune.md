@@ -1,0 +1,87 @@
+# Fine-tune your plan
+
+Optional changes to make before you run `apply`. Most end with running `plan` again, which never changes Spotify but does replace `removals.csv`, so review that file last. If you use more than one option, put them all in the same `plan` command. Back to the [README](../README.md).
+
+## Which songs get a new date
+
+It depends on whether your export has like dates. `plan` shows which case you are in on its `Mode` line.
+
+| Songs in your Liked Songs | Export with dates (`dated`) | Export without dates (`order-only`) |
+|---|---|---|
+| Also in your export | New date, unless you liked them on Spotify before the oldest like in the export | New date, **even if you liked them on Spotify years ago** |
+| Only on Spotify, newer than the oldest like in the export | New date, placed among the others by when you liked them | Keep their date |
+| Only on Spotify, older than that | Keep their date | Keep their date |
+
+To protect older likes in either case, [leave them alone](#leave-older-likes-alone).
+
+## Leave older likes alone
+
+1. Run this with your own date:
+
+   ```sh
+   songs-in-order plan --source my_export.json --keep-before 2020-01-01
+   ```
+
+**You should see:** a `Mode` line ending `likes before 2020-01-01 are never touched`. If your export's oldest like is later than your date, the line shows that later date instead.
+
+## Remove copies from one transfer only
+
+Use this if you ran an earlier transfer or rebuild, or if `plan` found no transfer or the wrong date.
+
+1. Run this with the day of the transfer. Dates are in UTC, so if it ran close to midnight, use the day before:
+
+   ```sh
+   songs-in-order plan --source my_export.json --since 2026-11-20
+   ```
+
+**You should see:** `transfer detected from 2026-11-20`, and only songs added since then in `removals.csv`.
+
+## Match a song by hand
+
+1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number.
+2. In Spotify, copy the song's link. The id is the part after `/track/`, before any `?`. The song doesn't have to be liked yet.
+3. Create `songs-in-order-run/overrides.csv`:
+
+   ```
+   source_row,spotify_id
+   12,THE_ID_YOU_COPIED
+   ```
+
+4. Run `plan` again.
+
+**You should see:** one fewer song in `Source songs without a match`.
+
+To protect a second version from removal as well, add a `keep_also` column and put `yes` on that version's row.
+
+## Get real like dates from TIDAL
+
+Soundiiz's TIDAL exports have no dates. This reads them with the community [tidalapi](https://github.com/tamland/python-tidal) library, which is unofficial and may break when TIDAL changes. [Connect Spotify](your-library.md#2-connect-spotify) first, which creates the folder this needs.
+
+1. Run `pip install -e ".[tidal]"`
+2. Run `songs-in-order dates --source my_export.json` and approve the login link it shows.
+3. Run `plan` again.
+
+**You should see:** `Using like dates from dates.csv (date adapter).`
+
+If you export from TIDAL again, repeat step 2: the dates are tied to the file's rows.
+
+## Use a YouTube Music export
+
+These work, and Soundiiz includes the like dates. They have no ISRC (the recording's id number), so songs are matched by title, artist and length, and `unmatched.csv` may be longer.
+
+## Try your own export without Spotify
+
+1. Run `songs-in-order plan --demo --source my_export.json --workdir songs-in-order-demo-mine`
+
+**You should see:** a plan for your songs against a pretend Spotify library.
+
+## Other options
+
+| Option | What it does |
+|---|---|
+| `--csv-tz Europe/Paris` | the time zone of the dates in a CSV export (UTC if you leave it out) |
+| `--leave-late-likes` | with `apply`, don't move songs you liked between runs. `verify` then reports songs out of place |
+| `--workdir FOLDER` | keep the plan, logs and login in another folder. Use the same one for every command in a rebuild |
+| `--yes` | skip the question before changes. Use with care |
+
+For scripts: `apply` exits with code 75 when it stops at the daily limit.

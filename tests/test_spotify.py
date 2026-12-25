@@ -39,3 +39,13 @@ def test_dry_run_never_writes(tmp_path, monkeypatch):
     b = spotify.SpotifyBackend(tmp_path, dry_run=True)
     monkeypatch.setattr(spotify.requests, "request", lambda *a, **k: pytest.fail("network write attempted"))
     assert b.save("x") == 200 and b.remove(["x", "y"]) == 200
+
+
+def test_redirect_uri_comes_from_env_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPOTIFY_REDIRECT_URI", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("SPOTIFY_CLIENT_ID=test\n# SPOTIFY_REDIRECT_URI=http://127.0.0.1:1111/callback\n")
+    assert spotify.redirect_uri() == "http://127.0.0.1:8888/callback"
+    env.write_text("SPOTIFY_CLIENT_ID=test\nSPOTIFY_REDIRECT_URI=http://127.0.0.1:9999/callback\n")
+    assert spotify.Auth(tmp_path, spotify.SCOPES_READ).redirect == "http://127.0.0.1:9999/callback"
