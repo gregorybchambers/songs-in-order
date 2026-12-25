@@ -26,23 +26,34 @@ from .model import LikedTrack
 
 API = "https://api.spotify.com/v1"
 ACCOUNTS = "https://accounts.spotify.com"
-REDIRECT = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback")
+DEFAULT_REDIRECT = "http://127.0.0.1:8888/callback"
 SCOPES_READ = "user-library-read"
 SCOPES_WRITE = "user-library-read user-library-modify"
 SHORT_WAIT = 60       # a 429 asking for longer than this is the daily limit
 GAP = 1.1
 
 
+def _setting(name: str) -> str:
+    """A setting from .env in the current folder, else from the environment ("" when unset)."""
+    env = pathlib.Path(".env")
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            value = value.strip().strip('"')
+            if sep and key.strip() == name and value:
+                return value
+    return os.environ.get(name, "")
+
+
 def client_id() -> str:
-    for env in (pathlib.Path(".env"),):
-        if env.exists():
-            for line in env.read_text().splitlines():
-                if line.strip().startswith("SPOTIFY_CLIENT_ID="):
-                    return line.split("=", 1)[1].strip().strip('"')
-    cid = os.environ.get("SPOTIFY_CLIENT_ID")
+    cid = _setting("SPOTIFY_CLIENT_ID")
     if not cid:
         raise SystemExit("Set SPOTIFY_CLIENT_ID in .env (see the setup guide in README.md).")
     return cid
+
+
+def redirect_uri() -> str:
+    return _setting("SPOTIFY_REDIRECT_URI") or DEFAULT_REDIRECT
 
 
 class Auth:
@@ -50,6 +61,7 @@ class Auth:
         self.file = workdir / ".spotify_token.json"
         self.scopes = scopes
         self.cid = client_id()
+        self.redirect = redirect_uri()
 
     def _save(self, tok: dict) -> None:
         tok["expires_at"] = time.time() + tok["expires_in"] - 60
@@ -63,7 +75,7 @@ class Auth:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         state = secrets.token_urlsafe(16)
         url = f"{ACCOUNTS}/authorize?" + urllib.parse.urlencode({
-            "client_id": self.cid, "response_type": "code", "redirect_uri": REDIRECT, "scope": self.scopes,
+            "client_id": self.cid, "response_type": "code", "redirect_uri": self.redirect, "scope": self.scopes,
             "code_challenge_method": "S256", "code_challenge": challenge, "state": state})
         got: dict = {}
 
@@ -78,7 +90,7 @@ class Auth:
             def log_message(self, *a):
                 pass
 
-        u = urllib.parse.urlparse(REDIRECT)
+        u = urllib.parse.urlparse(self.redirect)
         srv = http.server.HTTPServer((u.hostname, u.port), Handler)
         print("Opening your browser for Spotify login. If it does not open, visit:\n" + url)
         webbrowser.open(url)
@@ -87,7 +99,7 @@ class Auth:
         if got.get("state") != state or "code" not in got:
             raise SystemExit(f"Spotify login failed: {got.get('error', 'state mismatch')}")
         r = requests.post(f"{ACCOUNTS}/api/token", data={
-            "grant_type": "authorization_code", "code": got["code"], "redirect_uri": REDIRECT,
+            "grant_type": "authorization_code", "code": got["code"], "redirect_uri": self.redirect,
             "client_id": self.cid, "code_verifier": verifier}, timeout=30)
         r.raise_for_status()
         return r.json()
