@@ -13,7 +13,8 @@ from .applier import EXIT_QUOTA, _resume_at, apply_plan
 from .backend import QuotaExceeded
 from .demo import init_demo
 from .loader import describe, load_export
-from .planner import Plan, build_plan, reviewed_removals, summary, write_plan_files
+from .lookup import Finder
+from .planner import Plan, build_plan, new_likes, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
 
@@ -60,7 +61,9 @@ def _load_plan(workdir: pathlib.Path) -> Plan:
     p = workdir / "plan.json"
     if not p.exists():
         raise SystemExit(f"No plan in {workdir}/. Run plan first.")
-    return Plan.from_json(p.read_text(encoding="utf-8"))
+    plan = Plan.from_json(p.read_text(encoding="utf-8"))
+    plan.saves = reviewed_saves(plan, workdir)
+    return plan
 
 
 def cmd_check(args, workdir):
@@ -76,12 +79,18 @@ def cmd_plan(args, workdir):
     liked = backend.liked()
     print(f"Liked Songs on {backend.name}: {len(liked)}\n")
     overrides = workdir / "overrides.csv"
+    find = None
+    if args.add_missing:
+        print("Looking up songs that aren't in Liked Songs yet. If this stops, run the same command to carry on.")
+        find = Finder(backend, workdir)
     plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
-                         keep_before=args.keep_before or "")
+                         keep_before=args.keep_before or "", find=find)
     write_plan_files(plan, workdir)
     print(summary(plan))
-    print(f"\nWrote {workdir}/plan.csv, removals.csv and unmatched.csv. Nothing on Spotify changed.\n"
-          f"Review removals.csv: delete any row to keep that song. Then run apply.")
+    print(f"\nWrote {workdir}/plan.csv, removals.csv, additions.csv and unmatched.csv. Nothing on Spotify changed.\n"
+          f"Review removals.csv: delete any row to keep that song."
+          + (" Review additions.csv: delete any row to not add that song." if args.add_missing else "")
+          + " Then run apply.")
     return 0
 
 
@@ -91,8 +100,10 @@ def cmd_apply(args, workdir):
     backend = _backend(args, workdir)
     first = not (workdir / "run_log.csv").exists()
     if first and backend.writes:
-        print(f"This will remove {len(removals)} extra copies and re-save {len(plan.saves)} songs on "
-              f"{backend.name}.\nRe-saved songs show today's date (Spotify does not let apps set like dates). "
+        added = len(new_likes(plan.saves))
+        print(f"This will remove {len(removals)} extra copies and re-save {len(plan.saves) - added} songs"
+              + (f", and add {added} new to your Liked Songs," if added else "") + f" on {backend.name}.\n"
+              f"{'Saved' if added else 'Re-saved'} songs show today's date (Spotify does not let apps set like dates). "
               f"A snapshot is saved first.")
         if not args.yes and input('Type "yes" to continue: ').strip().lower() != "yes":
             print("Stopped; nothing changed.")
@@ -133,6 +144,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="real account, read-only: print what would change")
     ap.add_argument("--since", help="propose removals only for likes added on/after this date (YYYY-MM-DD)")
     ap.add_argument("--keep-before", help="never re-save or remove likes added before this date (YYYY-MM-DD)")
+    ap.add_argument("--add-missing", action="store_true",
+                    help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")

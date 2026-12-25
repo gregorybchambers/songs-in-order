@@ -12,6 +12,8 @@ Removals: likes that pair with a source song but are not its keeper, added on or
 the transfer start (detected from the save burst, or --since), for the user to review.
 keep_before (--keep-before): likes added before this date are never re-saved or removed,
 in either mode, so they keep their dates.
+find (--add-missing): looks up a source song that isn't liked yet. What it finds is saved in
+its place in the order, and listed in additions.csv for the user to review.
 """
 from __future__ import annotations
 
@@ -19,12 +21,14 @@ import csv
 import datetime as dt
 import json
 import pathlib
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
-from .matching import EXTRA, KEEP, ONLY, OTHER, MatchResult, match
+from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, MatchResult, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
 
 SAVES_PER_DAY = 700      # observed, not published by Spotify
+NEW_LIKE = "not liked yet"
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
 
@@ -38,6 +42,7 @@ class Step:
     source_row: str = ""   # "" for Spotify-only
     real_date: str = ""    # the date this song was really liked (when known)
     reason: str = ""
+    in_export: str = ""    # new likes only: the song as the export names it
 
 
 @dataclass
@@ -50,6 +55,7 @@ class Plan:
     unmatched: list = field(default_factory=list)
     untouched: int = 0
     created: str = ""
+    looked_up: bool = False        # songs without a match were searched for on Spotify
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1)
@@ -116,10 +122,38 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path)
     return {"new": extra_keepers, "keep_also": keep_also}
 
 
+def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResult, overridden: dict,
+                 find: Callable[[SourceTrack], LikedTrack | None]) -> tuple[dict, dict]:
+    """Look up source songs that have no keeper. Returns ({row: track to add}, {row: status when none}).
+    A find that is liked after all (matching didn't see it) becomes that row's keeper instead."""
+    index = {t.id: j for j, t in enumerate(liked)}
+    used = {liked[j].id for j in m.keeper.values()} | set(overridden.values())
+    new, status = {}, {}
+    for t in source:
+        if t.row in m.keeper or t.row in overridden or m.status(t.row) == REPEAT:
+            continue
+        hit = find(t)
+        if hit is None:
+            if m.status(t.row) == NOT_LIKED:
+                status[t.row] = "NOT_FOUND_ON_SPOTIFY"
+        elif hit.id in used:
+            status[t.row] = REPEAT
+        else:
+            used.add(hit.id)
+            if hit.id in index:
+                m.keeper[t.row] = index[hit.id]
+                m.role[index[hit.id]] = KEEP
+            else:
+                new[t.row] = hit
+    return new, status
+
+
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
-               overrides: pathlib.Path | None = None, keep_before: str = "") -> tuple[Plan, MatchResult]:
+               overrides: pathlib.Path | None = None, keep_before: str = "",
+               find: Callable[[SourceTrack], LikedTrack | None] | None = None) -> tuple[Plan, MatchResult]:
     m = match(source, liked)
     ov = apply_overrides(m, liked, overrides) if overrides else {"new": {}, "keep_also": set()}
+    new, not_added = find_missing(source, liked, m, ov["new"], find) if find else ({}, {})
     dated = any(t.added for t in source)
     if dated:
         fill_dates(source)
@@ -131,6 +165,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
 
     items = []   # (sort key, Step)
     for t in source:
+        reason = in_export = ""
         if t.row in m.keeper:
             lk = liked[m.keeper[t.row]]
             sid, title, artist = lk.id, lk.title, lk.artist
@@ -138,10 +173,14 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
                 continue                    # liked on Spotify before the cutoff: keeps its older date
         elif t.row in ov["new"]:
             sid, title, artist = ov["new"][t.row], t.title, t.artist
+        elif t.row in new:
+            sid, title, artist = new[t.row].id, new[t.row].title, new[t.row].artist
+            reason, in_export = NEW_LIKE, f"{t.title} - {t.artist}"
         else:
             continue
         key = (iso(t.added), 0, -t.row) if dated else ("", 0, -t.row)
-        items.append((key, Step(0, "save", sid, title, artist, str(t.row), iso(t.added) if t.added else "")))
+        items.append((key, Step(0, "save", sid, title, artist, str(t.row),
+                                iso(t.added) if t.added else "", reason, in_export)))
     if dated:
         for j, lk in enumerate(liked):     # liked is newest first: -j keeps same-second order
             if m.role[j] == ONLY and lk.added_at >= cutoff:
@@ -166,12 +205,12 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     for s in removals + saves:
         n += 1
         s.step = n
-    unmatched = [{"row": t.row, "title": t.title, "artist": t.artist, "status": m.status(t.row)}
-                 for t in source if t.row not in m.keeper and t.row not in ov["new"]]
+    unmatched = [{"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row)}
+                 for t in source if t.row not in m.keeper and t.row not in ov["new"] and t.row not in new]
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
                 untouched=sum(1 for t in liked if t.id not in touched),
-                created=iso(dt.datetime.now(dt.timezone.utc)))
+                created=iso(dt.datetime.now(dt.timezone.utc)), looked_up=find is not None)
     return plan, m
 
 
@@ -189,6 +228,11 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
         w.writerow(["spotify_id", "title", "artist", "liked_at", "reason", "source_rows"])
         for s in plan.removals:
             w.writerow([s.spotify_id, s.title, s.artist, s.real_date, s.reason, s.source_row])
+    with open(workdir / "additions.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["spotify_id", "title", "artist", "in_export", "source_row"])
+        for s in new_likes(plan.saves):
+            w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row])
     with open(workdir / "unmatched.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["source_row", "title", "artist", "status"])
@@ -196,14 +240,27 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
             w.writerow([u["row"], u["title"], u["artist"], u["status"]])
 
 
+def new_likes(saves: list[Step]) -> list[Step]:
+    return [s for s in saves if s.reason == NEW_LIKE]
+
+
+def _listed_ids(path: pathlib.Path) -> set:
+    if not path.exists():
+        return set()
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return {r["spotify_id"].strip() for r in csv.DictReader(f)}
+
+
 def reviewed_removals(plan: Plan, workdir: pathlib.Path) -> list[Step]:
     """The removals the user left in removals.csv (deleting a row keeps that song)."""
-    path = workdir / "removals.csv"
-    if not path.exists():
-        return []
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        keep_ids = {r["spotify_id"].strip() for r in csv.DictReader(f)}
-    return [s for s in plan.removals if s.spotify_id in keep_ids]
+    ids = _listed_ids(workdir / "removals.csv")
+    return [s for s in plan.removals if s.spotify_id in ids]
+
+
+def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
+    """The saves, less any new like the user deleted from additions.csv."""
+    ids = _listed_ids(workdir / "additions.csv")
+    return [s for s in plan.saves if s.reason != NEW_LIKE or s.spotify_id in ids]
 
 
 def summary(plan: Plan) -> str:
@@ -214,11 +271,14 @@ def summary(plan: Plan) -> str:
     lines = [
         f"Mode: {plan.mode}" + (f"; likes before {plan.cutoff[:10]} are never touched" if plan.cutoff else
                                 "; Spotify likes not in the export are left as they are"),
-        f"Re-saves: {len(plan.saves)} (each gets today's date; order is what's preserved)",
+        f"Re-saves: {len(plan.saves) - len(new_likes(plan.saves))} (each gets today's date; order is what's preserved)",
+        *([f"New likes: {len(new_likes(plan.saves))} (found on Spotify, not liked yet; see additions.csv)"]
+          if plan.looked_up else []),
         f"Removals proposed: {len(plan.removals)}" + (" (" + ", ".join(f"{v} {k}" for k, v in reasons.items()) + ")" if reasons else "")
         + (f"; transfer detected from {plan.since[:16].replace('T', ' ')} UTC" if plan.since else
            "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"),
-        f"Source songs without a match: {len(plan.unmatched)} (see unmatched.csv; add overrides.csv rows to fix)",
+        f"Source songs without a match: {len(plan.unmatched)} (see unmatched.csv; "
+        + ("" if plan.looked_up else "--add-missing looks for them on Spotify, or ") + "add overrides.csv rows to fix)",
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
     ]

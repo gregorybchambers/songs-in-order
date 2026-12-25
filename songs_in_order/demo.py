@@ -92,7 +92,9 @@ def fake_library(source: list[SourceTrack], daily_limit: int | None = None) -> d
     for k, t in enumerate(reversed(source)):        # the transfer saves oldest first, one a second
         r = t.row
         isrc = t.isrc or _isrc(t.title, t.artist)
-        if picks(r, 31, 7, {5}):                    # not found by the transfer
+        original = _like(t.title, t.artist, t.album, t.duration, isrc, "")
+        catalog[original["id"]] = original          # on Spotify, whatever the transfer made of it
+        if picks(r, 31, 7, {5}):                    # missed by the transfer
             continue
         if picks(r, 23, 11, {9}):                   # a remix stood in for the original
             liked.append(_like(f"{t.title} (Club Remix)", t.artist, t.album, t.duration + 95, isrc[:-1] + "9",
@@ -111,13 +113,12 @@ def fake_library(source: list[SourceTrack], daily_limit: int | None = None) -> d
         o = source[-1]   # an oldest source song that was also liked on Spotify long ago: keeps its old date
         liked.append(_like(o.title, o.artist, o.album, o.duration, o.isrc, "2015-04-01T12:00:00Z", salt="old"))
     liked.sort(key=lambda t: t["added_at"], reverse=True)
-    for t in liked:
-        catalog[t["id"]] = {k: v for k, v in t.items() if k != "added_at"}
+    catalog.update({t["id"]: t for t in liked})
     late = [_like(x[0], x[1], x[2], x[3], _isrc(x[0], x[1]), "", salt="late") for x in LATE]
-    for t in late:
-        catalog[t["id"]] = {k: v for k, v in t.items() if k != "added_at"}
+    catalog.update({t["id"]: t for t in late})
+    catalog = {i: {k: v for k, v in t.items() if k != "added_at"} for i, t in catalog.items()}
     pages = -(-len(liked) // 50)
-    limit = daily_limit or max(12, (len(source) * 3) // 5 + pages)
+    limit = daily_limit or max(12, (len(source) * 2) // 3 + pages)
     return {"now": iso(TODAY), "daily_limit": limit, "calls_today": 0, "blocked_until": None,
             "liked": liked, "catalog": catalog, "late_likes_pending": late}
 

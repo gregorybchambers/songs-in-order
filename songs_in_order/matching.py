@@ -23,6 +23,7 @@ FILLER = re.compile(r"^(album version|main version|original mix|original version
                     r"lp version|bonus track|mono|stereo)$|remaster")
 
 KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOTIFY_ONLY"
+REPEAT, NOT_LIKED = "COPY_USED_BY_REPEAT_ROW", "NOT_LIKED_ON_SPOTIFY"     # why a source row has no keeper
 
 
 def norm(s: str) -> str:
@@ -32,8 +33,8 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
-    """Title core and mix words. With artists, a video-style "Artist - Title" drops the artist."""
+def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
+    """Title core and mix labels, as written. With artists, a video-style "Artist - Title" drops the artist."""
     t = unicodedata.normalize("NFKC", title or "")
     segs = re.findall(r"[\(\[]([^\)\]]+)[\)\]]", t)
     core = re.sub(r"[\(\[][^\)\]]+[\)\]]", " ", t)
@@ -43,14 +44,20 @@ def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]
     elif m:
         segs.append(m.group(1))
         core = core[:m.start()]
-    mix = set()
+    mix = []
     for s in segs:
         n = norm(s)
         if n.startswith(("feat ", "featuring ", "with ", "from ")) or FILLER.search(n):
             continue
         if MIXWORDS.search(n):
-            mix.add(n)
-    return norm(core), frozenset(mix)
+            mix.append(s)
+    return core.strip(), mix
+
+
+def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
+    """Title core and mix words, normalized for comparing."""
+    core, mix = _split_title(title, artists)
+    return norm(core), frozenset(map(norm, mix))
 
 
 CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"
@@ -58,6 +65,13 @@ CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels:
 
 def artist_set(a: str) -> set:
     return {norm(CHANNEL_SUFFIX.sub("", x.strip())) for x in re.split(r"[,;]", a or "")} - {""}
+
+
+def search_terms(title: str, artist: str) -> tuple[str, str]:
+    """What to type into a search: the title with its mix but no filler, and the first artist."""
+    core, mix = _split_title(title, artist_set(artist))
+    names = [CHANNEL_SUFFIX.sub("", x.strip()) for x in re.split(r"[,;]", artist or "")]
+    return " ".join([core, *mix]).strip(), next((n for n in names if n), "")
 
 
 def _mix_compatible(a: frozenset, b: frozenset) -> bool:
@@ -93,10 +107,10 @@ class MatchResult:
             return "MATCHED"
         mine = [p for p in self.pairs if p.row == row]
         if any(p.good for p in mine):
-            return "COPY_USED_BY_REPEAT_ROW"
+            return REPEAT
         if mine:
             return "ONLY_OTHER_VERSION_LIKED"
-        return "NOT_LIKED_ON_SPOTIFY"
+        return NOT_LIKED
 
 
 def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:

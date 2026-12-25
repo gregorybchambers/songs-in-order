@@ -49,3 +49,27 @@ def test_redirect_uri_comes_from_env_file(tmp_path, monkeypatch):
     assert spotify.redirect_uri() == "http://127.0.0.1:8888/callback"
     env.write_text("SPOTIFY_CLIENT_ID=test\nSPOTIFY_REDIRECT_URI=http://127.0.0.1:9999/callback\n")
     assert spotify.Auth(tmp_path, spotify.SCOPES_READ).redirect == "http://127.0.0.1:9999/callback"
+
+
+def test_search_asks_by_isrc_or_by_title_and_artist(backend, monkeypatch):
+    asked = []
+
+    class Found(Resp):
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            track = {"id": "a", "name": "Song", "artists": [{"name": "Mira Vale"}], "album": {"name": "Low Tide"},
+                     "external_ids": {"isrc": "ZZ1"}, "duration_ms": 200900, "explicit": True}
+            return {"tracks": {"items": [track, None, dict(track, id="gone", is_playable=False)]}}
+
+    def request(method, url, headers, timeout, params):
+        asked.append((method, url, params))
+        return Found(200)
+
+    monkeypatch.setattr(spotify.requests, "request", request)
+    got = backend.search(isrc="ZZ1")
+    assert [(t.id, t.isrc, t.duration, t.explicit, t.added_at) for t in got] == [("a", "ZZ1", 200, True, "")]
+    backend.search(title='Song: "Part 2"', artist="Mira Vale")
+    assert asked[0] == ("GET", spotify.API + "/search", {"q": "isrc:ZZ1", "type": "track", "limit": 10})
+    assert asked[1][2]["q"] == "track:Song Part 2 artist:Mira Vale"

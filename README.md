@@ -6,11 +6,14 @@
 
 Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-You used a transfer service like Soundiiz to bring years of likes to Spotify, and something is off. Songs show up two or three times, a remix has replaced the version you liked, and the order is gone. songs-in-order compares an export from your old service with your Liked Songs, picks the best version of each song you have there, removes the extra copies you approve, and saves everything again in the right order.
+It works from an export of your old likes, and starts from wherever you are:
+
+- **You haven't moved your likes yet.** It finds each song on Spotify and likes it, oldest first.
+- **You already used a transfer service like Soundiiz, and something is off.** Songs show up two or three times, a remix has replaced the version you liked, and the order is gone. It picks the best version of each song, removes the extra copies you approve, adds the songs the transfer missed if you ask, and saves everything again in the right order.
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates.
 
-**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild has not yet been run with it.
+**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild, and finding missing songs on the real Spotify, have not yet been run with it.
 
 ## Before you start
 
@@ -18,12 +21,11 @@ You used a transfer service like Soundiiz to bring years of likes to Spotify, an
 
 **To use it on your own library**, also:
 
-- your likes already transferred to Spotify. This tool doesn't search Spotify for missing songs
-- an export of the same likes from your old service, as JSON or CSV. Soundiiz can make one on a paid plan
+- an export of your likes from your old service, as JSON or CSV. Soundiiz can make one on a paid plan
 - Spotify Premium, and about 15 minutes to set up access
 - patience: Spotify limits how much an app can change. It stopped our test run after about 727 songs, so a big library takes more than one day
 
-**What it touches:** your Liked Songs, never your playlists. It re-saves the songs in your export, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL, if you ask it to).
+**What it touches:** your Liked Songs, never your playlists. It saves the songs in your export, adds new ones only if you ask, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL, if you ask it to).
 
 ## Quick start: try the demo
 
@@ -73,6 +75,8 @@ This uses made-up songs and a pretend Spotify, so nothing real can change.
 **Result: PASS**
 ```
 
+To see it find the songs a transfer missed, run `songs-in-order plan --demo --add-missing` in place of step 3.
+
 ## Step by step: your own library
 
 [Rebuild your own library](docs/your-library.md) takes you through each task:
@@ -103,10 +107,12 @@ Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/
 | File | What it's for |
 |---|---|
 | `plan.csv` | every planned change, in order. Editing it does nothing |
+| `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
-| `unmatched.csv` | songs in your export with no match in Liked Songs |
+| `unmatched.csv` | songs in your export that won't be saved, because no match was found |
 | `snapshot.json` | your likes before the first change. Keep it |
 | `run_log.csv` | everything done so far. It needs this to resume |
+| `lookups.jsonl` | what `--add-missing` found so far. It needs this to resume |
 | `verify_report.md` | the last check |
 
 ## When something goes wrong

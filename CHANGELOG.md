@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `plan --add-missing`: no transfer to Spotify is needed first. Songs in the export that aren't
+  in Liked Songs are looked up on Spotify (ISRC, then title and artist) and added in their
+  place in the order. Review them in `additions.csv`. A plan stopped by the daily limit
+  carries on where it stopped. Tested offline only; not yet run against the real Spotify.
+
 ## 0.1.0 (2026-12-12)
 
 First public release. Unofficial and provided as is, without warranty; not affiliated with
