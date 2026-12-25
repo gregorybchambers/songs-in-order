@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""plan --add-missing: songs in the export that aren't liked yet are found on Spotify."""
+import csv
+import datetime as dt
+import json
+
+import pytest
+
+from songs_in_order.applier import EXIT_QUOTA
+from songs_in_order.backend import QuotaExceeded
+from songs_in_order.cli import main
+from songs_in_order.lookup import Finder
+from songs_in_order.model import LikedTrack, SourceTrack
+from songs_in_order.planner import build_plan, reviewed_saves, summary, write_plan_files
+
+UTC = dt.timezone.utc
+
+
+def T(i, title, isrc="", artist="Mira Vale", dur=200, explicit=False, added=""):
+    return LikedTrack(i, added, title, artist, "Low Tide", isrc, dur, explicit)
+
+
+def S(row, title, isrc="", artist="Mira Vale", dur=200, added=None):
+    return SourceTrack(row, title, artist, "Low Tide", isrc, dur, added=added)
+
+
+class Search:
+    """Scripted search results; records what was asked."""
+    def __init__(self, by_isrc=None, by_title=None, limit=99):
+        self.by_isrc, self.by_title, self.limit, self.asked = by_isrc or {}, by_title or {}, limit, []
+
+    def search(self, isrc="", title="", artist=""):
+        if len(self.asked) >= self.limit:
+            raise QuotaExceeded(82800)
+        self.asked.append(isrc or (title, artist))
+        return self.by_isrc.get(isrc, []) if isrc else self.by_title.get(title, [])
+
+
+def test_isrc_hit_needs_one_search(tmp_path):
+    b = Search(by_isrc={"Z1": [T("a", "Song", "Z1")]})
+    assert Finder(b, tmp_path)(S(0, "Song", "Z1")).id == "a"
+    assert b.asked == ["Z1"]
+
+
+def test_falls_back_to_title_and_artist(tmp_path):
+    b = Search(by_title={"Song": [T("live", "Song (Live)", "Z8"), T("long", "Song", "Z7", dur=260), T("ok", "Song", "Z9")]})
+    assert Finder(b, tmp_path)(S(0, "Song (Remastered 2011)", "Z1", artist="Mira Vale, Ada Quill")).id == "ok"
+    assert b.asked == ["Z1", ("Song", "Mira Vale")]
+
+
+def test_search_title_keeps_the_mix_and_drops_the_video_artist(tmp_path):
+    b = Search()
+    Finder(b, tmp_path)(S(0, "Mira Vale - Don't Go (Club Remix) (Official Video)", artist="Mira Vale - Topic"))
+    assert b.asked == [("Don't Go Club Remix", "Mira Vale")]
+
+
+def test_other_versions_and_other_artists_are_not_accepted(tmp_path):
+    b = Search(by_title={"Song": [T("x", "Song (Live)"), T("y", "Song", artist="Someone Else")]})
+    assert Finder(b, tmp_path)(S(0, "Song")) is None
+
+
+def test_titles_that_normalize_to_nothing_need_the_same_isrc(tmp_path):
+    wrong = T("wrong", "桜", "Z5", artist="別人")
+    b = Search(by_isrc={"Z1": [T("right", "夜", "Z1", artist="誰か")]}, by_title={"夜": [wrong]})
+    f = Finder(b, tmp_path)
+    assert f(S(0, "夜", artist="誰か")) is None
+    assert f(S(1, "夜", "Z1", artist="誰か")).id == "right"
+
+
+def test_answers_are_kept_so_a_stopped_plan_resumes(tmp_path):
+    songs = {f"Z{k}": [T(f"id{k}", f"Song {k}", f"Z{k}")] for k in range(2)}
+    f = Finder(Search(by_isrc=songs, limit=1), tmp_path)
+    assert f(S(0, "Song 0", "Z0")).id == "id0"
+    with pytest.raises(QuotaExceeded):
+        f(S(1, "Song 1", "Z1"))
+    with open(tmp_path / "lookups.jsonl", "a") as fh:
+        fh.write('{"key": ["cut o')                    # Ctrl-C in the middle of a write
+    b = Search(by_isrc=songs)
+    f = Finder(b, tmp_path)
+    assert f(S(5, "Song 0", "Z0")).id == "id0" and f(S(6, "Song 1", "Z1")).id == "id1"
+    assert b.asked == ["Z1"]
+    b = Search(by_isrc=songs)
+    assert Finder(b, tmp_path)(S(6, "Song 1", "Z1")).id == "id1" and b.asked == []
+
+
+def test_plan_from_an_empty_library_saves_everything_in_order():
+    src = [S(k, f"Song {k}", f"Z{k}", added=dt.datetime(2024 - k, 1, 1, tzinfo=UTC)) for k in range(3)]
+    plan, _ = build_plan(src, [], find=lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None)
+    assert [s.spotify_id for s in plan.saves] == ["id2", "id0"]
+    assert [(u["row"], u["status"]) for u in plan.unmatched] == [(1, "NOT_FOUND_ON_SPOTIFY")]
+    assert plan.removals == []
+
+
+def test_repeated_rows_add_a_song_once():
+    src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
+    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song", "Z1"))
+    assert [s.source_row for s in plan.saves] == ["0"]
+    assert plan.unmatched[0]["status"] == "COPY_USED_BY_REPEAT_ROW"
+
+
+def test_liked_songs_are_not_looked_up():
+    src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
+    plan, _ = build_plan(src, [T("a", "Song", "Z1", added="2026-11-20T10:00:00Z")],
+                         find=lambda t: pytest.fail("looked up a liked song"))
+    assert [s.spotify_id for s in plan.saves] == ["a"]
+
+
+def test_found_song_that_is_already_liked_is_paired_not_added_or_removed():
+    # Liked under another title and length, so matching calls it another version; search finds the same id.
+    src = [S(0, "Song", "Z1")]
+    liked = [T("a", "Song", "Z2", dur=300, added="2026-11-20T10:00:00Z")]
+    plan, _ = build_plan(src, liked, since="2026-11-01", find=lambda t: T("a", "Song", "Z1"))
+    assert [(s.spotify_id, s.reason) for s in plan.saves] == [("a", "")] and plan.removals == []
+
+
+def test_deleting_an_addition_row_skips_that_song(tmp_path):
+    src = [S(0, "B", "Z2"), S(1, "A", "Z1")]
+    plan, _ = build_plan(src, [T("b", "B", "Z2", added="2026-11-20T10:00:00Z")], find=lambda t: T("a", "A", "Z1"))
+    write_plan_files(plan, tmp_path)
+    rows = list(csv.DictReader(open(tmp_path / "additions.csv")))
+    assert [(r["spotify_id"], r["in_export"]) for r in rows] == [("a", "A - Mira Vale")]
+    assert [s.spotify_id for s in reviewed_saves(plan, tmp_path)] == ["a", "b"]
+    (tmp_path / "additions.csv").write_text("spotify_id\n")
+    assert [s.spotify_id for s in reviewed_saves(plan, tmp_path)] == ["b"]
+
+
+def test_summary_points_to_add_missing_until_it_is_used():
+    src = [S(0, "Song", "Z1")]
+    assert "--add-missing" in summary(build_plan(src, [])[0])
+    text = summary(build_plan(src, [], find=lambda t: None)[0])
+    assert "--add-missing" not in text and "New likes: 0" in text
+
+
+def test_demo_without_a_transfer(tmp_path, capsys):
+    """An empty Spotify library: plan (through the fake daily limit), apply, verify."""
+    args = ["--demo", "--workdir", str(tmp_path), "--yes"]
+    assert main(["check", *args]) == 0
+    state = json.loads((tmp_path / "fake_spotify.json").read_text())
+    state["liked"], state["late_likes_pending"] = [], []
+    (tmp_path / "fake_spotify.json").write_text(json.dumps(state))
+    stops = 0
+    while main(["plan", "--add-missing", *args]) == EXIT_QUOTA:
+        stops += 1
+        assert stops < 9
+    assert stops                                          # it did stop, and carried on
+    while main(["apply", *args]) == EXIT_QUOTA:
+        pass
+    assert main(["verify", *args]) == 0
+    export = json.loads((tmp_path / "demo_export.json").read_text())
+    liked = json.loads((tmp_path / "fake_spotify.json").read_text())["liked"]
+    assert [t["title"] for t in liked] == [r["title"] for r in export]
+    assert "24 new to your Liked Songs" in capsys.readouterr().out

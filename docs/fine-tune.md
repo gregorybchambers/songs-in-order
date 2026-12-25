@@ -1,6 +1,6 @@
 # Fine-tune your plan
 
-Optional changes to make before you run `apply`. Most end with running `plan` again, which never changes Spotify but does replace `removals.csv`, so review that file last. If you use more than one option, put them all in the same `plan` command. Back to the [README](../README.md).
+Optional changes to make before you run `apply`. Most end with running `plan` again, which never changes Spotify but does replace `removals.csv` and `additions.csv`, so review those files last. If you use more than one option, put them all in the same `plan` command. Back to the [README](../README.md).
 
 ## Which songs get a new date
 
@@ -37,6 +37,8 @@ Use this if you ran an earlier transfer or rebuild, or if `plan` found no transf
 **You should see:** `transfer detected from 2026-11-20`, and only songs added since then in `removals.csv`.
 
 ## Match a song by hand
+
+Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist, mix and length.
 
 1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number.
 2. In Spotify, copy the song's link. The id is the part after `/track/`, before any `?`. The song doesn't have to be liked yet.

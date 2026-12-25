@@ -25,6 +25,14 @@ def test_demo_end_to_end(tmp_path, capsys):
     assert sum(r["kind"] == "save" for r in csv.DictReader(open(tmp_path / "run_log.csv"))) == 24
 
 
+def test_demo_add_missing_follows_the_same_steps(tmp_path):
+    """As the README says: --add-missing in place of step 3, then the quick start's own commands."""
+    assert run(tmp_path, "plan", "--add-missing") == 0
+    assert [run(tmp_path, "apply"), run(tmp_path, "apply"), run(tmp_path, "verify")] == [EXIT_QUOTA, 0, 0]
+    titles = [t["title"] for t in json.loads((tmp_path / "fake_spotify.json").read_text())["liked"]]
+    assert "Echo Park Steps" in titles and "Tin Roof" in titles and "Echo Park Steps (Club Remix)" not in titles
+
+
 def test_deleting_a_removal_row_keeps_that_song(tmp_path):
     assert run(tmp_path, "plan") == 0
     path = tmp_path / "removals.csv"

@@ -14,6 +14,7 @@ import json
 import pathlib
 
 from .backend import MAX_IDS, QuotaExceeded
+from .matching import artist_set, norm
 from .model import LikedTrack, iso, parse_iso
 
 PAGE = 50
@@ -69,6 +70,14 @@ class FakeSpotify:
                     return out
         self._store()
         return out
+
+    def search(self, isrc: str = "", title: str = "", artist: str = "") -> list[LikedTrack]:
+        self._call()
+        self._store()
+        hits = [t for t in self.s["catalog"].values()
+                if (t["isrc"] == isrc if isrc else
+                    norm(title) in norm(t["title"]) and artist_set(artist) & artist_set(t["artist"]))]
+        return [LikedTrack.from_dict(dict(t, added_at="")) for t in hits]
 
     def save(self, spotify_id: str) -> int:
         self._call()

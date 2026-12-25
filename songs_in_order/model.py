@@ -43,9 +43,13 @@ class LikedTrack:
 
     @classmethod
     def from_api(cls, item: dict) -> "LikedTrack":
-        t = item["track"]
+        return cls.from_track(item["track"], item["added_at"])
+
+    @classmethod
+    def from_track(cls, t: dict, added_at: str = "") -> "LikedTrack":
+        """A track object from the API; added_at stays "" for a song that isn't liked."""
         return cls(
-            id=t["id"], added_at=item["added_at"], title=t.get("name", ""),
+            id=t["id"], added_at=added_at, title=t.get("name", ""),
             artist=", ".join(a.get("name", "") for a in t.get("artists", [])),
             album=(t.get("album") or {}).get("name", ""),
             isrc=(t.get("external_ids") or {}).get("isrc", ""),

@@ -31,6 +31,7 @@ SCOPES_READ = "user-library-read"
 SCOPES_WRITE = "user-library-read user-library-modify"
 SHORT_WAIT = 60       # a 429 asking for longer than this is the daily limit
 GAP = 1.1
+MAX_RESULTS = 10      # the most /search returns per page since February 2026
 
 
 def _setting(name: str) -> str:
@@ -159,6 +160,14 @@ class SpotifyBackend:
             if len(items) < 50:
                 return out
             offset += 50
+
+    def search(self, isrc: str = "", title: str = "", artist: str = "") -> list[LikedTrack]:
+        plain = lambda s: " ".join(s.replace('"', " ").replace(":", " ").split())[:100]   # no query syntax
+        q = f"isrc:{isrc}" if isrc else f"track:{plain(title)} artist:{plain(artist)}"
+        r = self._call("GET", "/search", params={"q": q, "type": "track", "limit": MAX_RESULTS})
+        r.raise_for_status()
+        items = (r.json().get("tracks") or {}).get("items", [])
+        return [LikedTrack.from_track(t) for t in items if t and t.get("id") and t.get("is_playable", True)]
 
     def save(self, spotify_id: str) -> int:
         if self.dry_run:

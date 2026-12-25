@@ -1,6 +1,6 @@
 # Rebuild your own library
 
-Five steps, from your export to a checked result, and how to undo. Do the [quick start](../README.md#quick-start-try-the-demo) first, and make sure your transfer to Spotify has finished.
+Five steps, from your export to a checked result, and how to undo. Do the [quick start](../README.md#quick-start-try-the-demo) first. You don't need to transfer your likes to Spotify beforehand. If you have started a transfer, let it finish.
 
 Each time you come back, open a terminal in the `songs-in-order` folder and run `source .venv/bin/activate` (on Windows, `.venv\Scripts\activate`).
 
@@ -35,26 +35,37 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
 
 **No dates in your export, and you liked songs on Spotify before the transfer?** Add `--keep-before` and the day the transfer began, such as `--keep-before 2026-11-20`. Without it, older likes that are also in your export lose their dates.
 
-1. Run:
+1. Run one of these. If your likes aren't on Spotify yet, or the transfer missed some:
+
+   ```sh
+   songs-in-order plan --source my_export.json --add-missing
+   ```
+
+   This looks up every song you haven't liked on Spotify, one or two searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
+
+   If you only want to put the songs already in Liked Songs in order:
 
    ```sh
    songs-in-order plan --source my_export.json
    ```
 
 2. Check the order. `First saves (oldest)` should name your oldest likes, and `Last saves (newest)` your latest. If they are the wrong way round, export again with the newest like first.
-3. Look at `songs-in-order-run/unmatched.csv` for songs with no match in Liked Songs. You can [match them by hand](fine-tune.md#match-a-song-by-hand).
-4. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
+3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. You can [match them by hand](fine-tune.md#match-a-song-by-hand).
+4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. **Delete the row of any song you don't want added**, and save the file.
+5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
-Edit `removals.csv` last. Running `plan` again replaces it.
+Edit these two files last. Running `plan` again replaces them.
 
 **You should see:** a summary with lines like these, from the demo:
 
 ```
 Re-saves: 24 (each gets today's date; order is what's preserved)
 Removals proposed: 7 (6 extra copy of the same mix, 1 other version); transfer detected from 2026-11-20 10:00 UTC
-Source songs without a match: 2 (see unmatched.csv; add overrides.csv rows to fix)
+Source songs without a match: 2 (see unmatched.csv; --add-missing looks for them on Spotify, or add overrides.csv rows to fix)
 Untouched likes: 4
 ```
+
+With `--add-missing` there is also a `New likes` line. If you never ran a transfer, `no transfer burst found` is what you want to see: there are no copies to remove.
 
 If the transfer date is not when yours happened, [set it yourself](fine-tune.md#remove-copies-from-one-transfer-only).
 
@@ -74,7 +85,7 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
    songs-in-order apply
    ```
 
-3. Read the counts, then type `yes`. It saves a snapshot, removes the songs left in `removals.csv`, and re-saves about one song per second.
+3. Read the counts, then type `yes`. It saves a snapshot, removes the songs left in `removals.csv`, and saves the rest in order, about one song per second.
 4. If it stops at the daily limit, run `songs-in-order apply` again after the time it shows. It carries on from the next song.
 
 **You should see:** `Done. Run verify to check the result.`
