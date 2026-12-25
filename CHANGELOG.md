@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.1.0 (2026-12-09)
+## 0.1.0 (2026-12-12)
 
-First public release. Unofficial and provided as is, without warranty.
+First public release. Unofficial and provided as is, without warranty; not affiliated with
+Spotify, Soundiiz or any other music service.
 
-- `check`: validate a Soundiiz JSON or CSV export offline (columns, ISRC and date coverage).
+- `check`: validate a Soundiiz JSON or CSV export offline (columns, ISRC and date coverage,
+  oldest and newest like date).
 - `plan`: match each exported song to one Spotify version (same recording, explicit
   preferred), build the oldest-first save order, and list extra copies for review in
   `removals.csv`. Nothing on Spotify changes.
@@ -13,7 +15,12 @@ First public release. Unofficial and provided as is, without warranty.
   next run; songs liked between runs are moved back on top.
 - `verify`: read Liked Songs back and report order, untouched dates, removals and repeats.
 - `--demo` (fictional data, fake Spotify, no network) and `--dry-run` (your account,
-  read-only).
+  read-only; it writes no run log or state, so a later real `apply` starts clean).
+- `--keep-before YYYY-MM-DD`: likes added before that date are never re-saved or removed,
+  which gives undated (order-only) exports a cutoff too.
+- Sources: TIDAL and YouTube Music exports from Soundiiz. YouTube Music rows have no ISRC,
+  so matching ignores channel suffixes (`Name - Topic`, `NameVEVO`) and a leading
+  `Artist - ` in video-style titles.
 - Optional TIDAL date adapter (`dates`, needs `tidalapi`).
 
 Known limits:
