@@ -143,3 +143,20 @@ def test_a_plan_is_not_its_own_source(tmp_path):
         main(["plan", *args, "--source", str(tmp_path / "plan.csv")])
     assert "--workdir" in str(e.value)
     assert main(["plan", "--demo", "--workdir", str(tmp_path / "new"), "--source", str(tmp_path / "plan.csv")]) == 0
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_latest_like_can_be_kept_instead(flip):
+    parts = [("a", [S(0, "Song", day(2019), isrc="Z1")]), ("b", [S(0, "Song", day(2024))]), ("c", [S(0, "Song", day(2021))])]
+    rows, same = combine(parts[::-1] if flip else parts, latest=True)
+    assert same == 2 and [(r.isrc, r.added) for r in rows] == [("Z1", day(2024))]
+
+
+def test_latest_like_from_the_command_line(tmp_path, capsys):
+    files = [write(tmp_path / f"{n}.csv", [dict(title="Both", artist="M", isrc="1", addedDate=f"{y}-01-01 10:00")])
+             for n, y in (("a", 2019), ("b", 2024))]
+    args = ["check", "--source", files[0], "--source", files[1], "--workdir", str(tmp_path)]
+    assert main(args) == 0
+    assert "oldest like 2019-01-01" in (out := capsys.readouterr().out) and "kept once at the first like" in out
+    assert main([*args, "--latest-like"]) == 0
+    assert "oldest like 2024-01-01" in (out := capsys.readouterr().out) and "kept once at the latest like" in out
