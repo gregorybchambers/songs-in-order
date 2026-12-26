@@ -63,10 +63,10 @@ def _source(args, workdir: pathlib.Path):
     if len(undated) == 1 and apply_dates_file(undated[0], workdir):
         print("Using like dates from dates.csv (date adapter).")
     if len(parts) > 1:
-        source, same = combine(parts)
+        source, same = combine(parts, latest=args.latest_like)
         print(f"Combined: {len(source)} songs from {len(parts)} exports"
               + (f" (oldest like {source[-1].added:%Y-%m-%d}, newest {source[0].added:%Y-%m-%d})" if source else "")
-              + f"; {same} in more than one, kept once at the first like")
+              + f"; {same} in more than one, kept once at the {'latest' if args.latest_like else 'first'} like")
     if args.demo:
         init_demo(workdir, source)
     return source
@@ -161,6 +161,8 @@ def main(argv=None) -> int:
     ap.add_argument("--keep-before", help="never re-save or remove likes added before this date (YYYY-MM-DD)")
     ap.add_argument("--add-missing", action="store_true",
                     help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
+    ap.add_argument("--latest-like", action="store_true",
+                    help="with several exports: place a song that is in more than one at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")

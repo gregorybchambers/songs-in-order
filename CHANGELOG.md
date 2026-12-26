@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Repeat `--source` to combine several exports into one order by like date. A song in more than
-  one export is kept once, at its first like. Every export needs dates; `dates.csv` is used
+  one export is kept once, at its first like, or its latest with `--latest-like`. Every export needs dates; `dates.csv` is used
   for the one that has none.
 - An earlier rebuild's `plan.csv` can be a source, and songs that name a Spotify id are paired
   with exactly that track.

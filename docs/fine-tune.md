@@ -69,7 +69,7 @@ If you export from TIDAL again, repeat step 2: the dates are tied to the file's 
 
 ## Combine several exports
 
-Use this if your likes are spread over more than one service. The songs are put in one order by like date. A song that is in more than one export is kept once, at the date you first liked it.
+Use this if your likes are spread over more than one service. The songs are put in one order by like date. A song that is in more than one export is kept once, at the date you first liked it. To use the date you last liked it instead, add `--latest-like` to both commands below.
 
 Every export needs like dates. If one of them is a TIDAL export without dates, [fetch its dates](#get-real-like-dates-from-tidal) first.
 

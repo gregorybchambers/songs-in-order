@@ -3,7 +3,8 @@
 """Combine several exports into one source, in one like order (repeated --source).
 
 Like dates are the only thing two services share, so every export needs them. A song that
-is in more than one export is kept once, at the date it was first liked.
+is in more than one export is kept once, at the date it was first liked (or last liked,
+with --latest-like).
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from .model import LikedTrack, SourceTrack, iso
 from .planner import fill_dates
 
 
-def combine(exports: list[tuple[str, list[SourceTrack]]]) -> tuple[list[SourceTrack], int]:
+def combine(exports: list[tuple[str, list[SourceTrack]]], latest: bool = False) -> tuple[list[SourceTrack], int]:
     """(name, rows) per export -> (rows newest first and renumbered, songs found in more than one)."""
     undated = [name for name, rows in exports if rows and not any(t.added for t in rows)]
     if undated:
@@ -27,7 +28,7 @@ def combine(exports: list[tuple[str, list[SourceTrack]]]) -> tuple[list[SourceTr
         pairs = _same_songs(rows, merged)
         same += len(pairs)
         for i, j in pairs.items():
-            merged[j] = _join(merged[j], rows[i])
+            merged[j] = _join(merged[j], rows[i], latest)
         merged += [t for i, t in enumerate(rows) if i not in pairs]
     merged.sort(key=lambda t: t.added, reverse=True)
     return [replace(t, row=n) for n, t in enumerate(merged)], same
@@ -46,8 +47,8 @@ def _joinable(a: SourceTrack, b: SourceTrack) -> bool:
     return comparable(a) or bool(a.isrc and a.isrc == b.isrc)
 
 
-def _join(a: SourceTrack, b: SourceTrack) -> SourceTrack:
-    """One row for the same song: the better identified one, with the earlier like."""
+def _join(a: SourceTrack, b: SourceTrack, latest: bool) -> SourceTrack:
+    """One row for the same song: the better identified one, with the earlier (or latest) like."""
     best, other = (b, a) if (bool(b.spotify_id), bool(b.isrc)) > (bool(a.spotify_id), bool(a.isrc)) else (a, b)
     return replace(best, isrc=best.isrc or other.isrc, duration=best.duration or other.duration,
-                   added=min(a.added, b.added))
+                   added=(max if latest else min)(a.added, b.added))
