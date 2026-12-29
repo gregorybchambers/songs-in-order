@@ -109,7 +109,7 @@ Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/
 | `plan.csv` | every planned change, in order. Editing it does nothing |
 | `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
-| `unmatched.csv` | songs in your export that won't be saved, because no match was found, with the date you liked each one (UTC) |
+| `unmatched.csv` | songs in your export that won't be saved, because no match was found |
 | `snapshot.json` | your likes before the first change. Keep it |
 | `run_log.csv` | everything done so far. It needs this to resume |
 | `lookups.jsonl` | what `--add-missing` found so far. It needs this to resume |

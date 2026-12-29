@@ -48,7 +48,7 @@ Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which 
 
 For any other song:
 
-1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number. When you combine exports, it counts through the combined list.
+1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. `liked_at` is when you liked it, in UTC. Use that number, not your spreadsheet's row number. When you combine exports, it counts through the combined list.
 2. In Spotify, copy the song's link. The id is the part after `/track/`, before any `?`. The song doesn't have to be liked yet.
 3. Create `songs-in-order-run/overrides.csv`:
 
