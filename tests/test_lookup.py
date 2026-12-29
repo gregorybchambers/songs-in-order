@@ -162,6 +162,15 @@ def test_long_sets_are_marked_with_their_length(tmp_path):
         ("1:10:10", "long: maybe a full set or mix"), ("15:00", ""), ("", "")]
 
 
+def test_unmatched_has_the_like_date_and_still_works_as_overrides(tmp_path):
+    src = [S(0, "A", added=D(2024)), S(1, "B"), S(2, "C", added=D(2020))]
+    write_plan_files(build_plan(src, [], find=lambda t: None, nearest=lambda t: T(f"id{t.row}", t.title, dur=300))[0], tmp_path)
+    rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
+    assert [r["liked_at"] for r in rows] == ["2024-01-01T00:00:00Z", "", "2020-01-01T00:00:00Z"]
+    plan, _ = build_plan(src, [], overrides=tmp_path / "unmatched.csv")
+    assert [s.spotify_id for s in plan.saves] == ["id2", "id1", "id0"] and plan.unmatched == []
+
+
 def test_overrides_for_rows_that_moved_are_refused(tmp_path):
     p = tmp_path / "overrides.csv"
     p.write_text("source_row,title,spotify_id\n0,Song,a\n")

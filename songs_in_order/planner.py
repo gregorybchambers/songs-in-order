@@ -32,7 +32,7 @@ from .model import LikedTrack, SourceTrack, iso, parse_iso
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
-NEAR_COLS = ["spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
+EXTRA_COLS = ["liked_at", "spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
 LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
@@ -200,6 +200,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     ov = apply_overrides(m, liked, overrides, source) if overrides else {"new": {}, "keep_also": set()}
     new, not_added, repeats = find_missing(source, liked, m, ov["new"], find) if find else ({}, {}, {})
     dated = any(t.added for t in source)
+    really_dated = {t.row for t in source if t.added}
     if dated:
         fill_dates(source)
     cutoff = iso(min(t.added for t in source)) if dated else ""
@@ -261,7 +262,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
         if t.row in m.keeper or t.row in ov["new"] or t.row in new:
             continue
         u = {"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row),
-             "length": _clock(t.duration), "note": SET_NOTE if t.duration > LONG_SET else ""}
+             "liked_at": iso(t.added) if t.row in really_dated else "", "length": _clock(t.duration), "note": SET_NOTE if t.duration > LONG_SET else ""}
         near = nearest(t) if nearest and u["status"] == NOT_FOUND else None
         if near and near.id in seen:
             u["status"] = REPEAT                    # saved for another row already
@@ -297,9 +298,9 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
             w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row, s.length, s.spotify_length, s.seconds_off])
     with open(workdir / "unmatched.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["source_row", "title", "artist", "status", *NEAR_COLS])
+        w.writerow(["source_row", "title", "artist", "status", *EXTRA_COLS])
         for u in plan.unmatched:
-            w.writerow([u["row"], u["title"], u["artist"], u["status"], *(u.get(c, "") for c in NEAR_COLS)])
+            w.writerow([u["row"], u["title"], u["artist"], u["status"], *(u.get(c, "") for c in EXTRA_COLS)])
 
 
 def new_likes(saves: list[Step]) -> list[Step]:

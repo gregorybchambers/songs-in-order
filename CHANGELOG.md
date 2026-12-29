@@ -18,7 +18,7 @@
   `additions.csv` shows the difference. With a bigger difference or another mix, nothing is
   added: `unmatched.csv` names it, and its rows can be used as `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an
   earlier version didn't find are searched again.
-- `unmatched.csv` shows each song's length, and marks anything over 15 minutes as a possible
+- `unmatched.csv` shows when you liked each song and its length, and marks anything over 15 minutes as a possible
   full set or mix, to compare with an album or playlist on Spotify.
 - A song on several rows is placed at the first like of all of them, or the latest with
   `--latest-like`. Before, the most recent row, or the row already paired, set the date.
