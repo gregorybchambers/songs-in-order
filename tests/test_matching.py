@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-from songs_in_order.matching import EXTRA, KEEP, ONLY, OTHER, match, title_parts
+from songs_in_order.matching import EXTRA, KEEP, ONLY, OTHER, match, spellings, title_parts
 from songs_in_order.model import LikedTrack, SourceTrack
 
 
@@ -63,3 +63,8 @@ def test_youtube_channel_names_and_video_titles_match_without_isrc():
     m = match(src, liked)
     assert m.keeper == {0: 0, 1: 1} and m.role == {0: KEEP, 1: KEEP}
     assert m.status(2) == "ONLY_OTHER_VERSION_LIKED"      # a radio edit is still not the album mix
+
+
+def test_the_title_as_written_is_searched_first():
+    assert spellings("One Percent") == ["One Percent", "1%", "1"]
+    assert spellings("Hello") == ["Hello"]

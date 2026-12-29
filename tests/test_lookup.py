@@ -10,7 +10,7 @@ import pytest
 from songs_in_order.applier import EXIT_QUOTA
 from songs_in_order.backend import QuotaExceeded
 from songs_in_order.cli import main
-from songs_in_order.lookup import Finder
+from songs_in_order.lookup import LENGTH, MIX, Finder
 from songs_in_order.model import LikedTrack, SourceTrack
 from songs_in_order.planner import build_plan, reviewed_saves, summary, write_plan_files
 
@@ -245,7 +245,7 @@ def test_a_generic_mix_or_a_bare_title_needs_the_artist(tmp_path):
     f = Finder(Everything(), tmp_path)
     for k, title in enumerate(["Song", "Song (Club Remix)", "Song (Live)"]):
         for artist in ("", "Night Uploads"):
-            assert f(S(k, title, artist=artist)) is None and f.nearest(S(k, title, artist=artist)) is None
+            assert f(S(k, title, artist=artist)) is None and f.nearest(S(k, title, artist=artist))[0] is None
 
 
 def test_an_empty_artist_can_be_in_the_title(tmp_path):
@@ -255,7 +255,7 @@ def test_an_empty_artist_can_be_in_the_title(tmp_path):
 
 def test_unmatched_has_the_like_date_and_still_works_as_overrides(tmp_path):
     src = [S(0, "A", added=D(2024)), S(1, "B"), S(2, "C", added=D(2020))]
-    write_plan_files(build_plan(src, [], find=lambda t: None, nearest=lambda t: T(f"id{t.row}", t.title, dur=300))[0], tmp_path)
+    write_plan_files(build_plan(src, [], find=lambda t: None, nearest=lambda t: (T(f"id{t.row}", t.title, dur=300), LENGTH))[0], tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
     assert [r["liked_at"] for r in rows] == ["2024-01-01T00:00:00Z", "", "2020-01-01T00:00:00Z"]
     plan, _ = build_plan(src, [], overrides=tmp_path / "unmatched.csv")
@@ -282,17 +282,17 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
         ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "2:50"), ("NOT_FOUND_ON_SPOTIFY", "", "3:20", "")]
     again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
-    assert again(src[0]) is None and again.nearest(src[0]).id == "near" and again.backend.asked == []
+    assert again(src[0]) is None and again.nearest(src[0])[0].id == "near" and again.backend.asked == []
     # unmatched.csv works as overrides.csv, rows without a suggestion included
     plan, _ = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f, nearest=f.nearest)
-    assert [s.spotify_id for s in plan.saves] == ["near"] and [u["row"] for u in plan.unmatched] == [1]
+    assert [s.spotify_id for s in plan.saves] == ["near"] and [u["source_row"] for u in plan.unmatched] == [1]
 
 
 def test_a_suggestion_that_is_saved_anyway_is_not_offered():
     src = [S(0, "Song", dur=240), S(1, "Song")]
-    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song") if t.row else None, nearest=lambda t: T("a", "Song"))
+    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song") if t.row else None, nearest=lambda t: (T("a", "Song"), LENGTH))
     assert [s.spotify_id for s in plan.saves] == ["a"]
-    assert [(u["row"], u["status"]) for u in plan.unmatched] == [(0, "COPY_USED_BY_REPEAT_ROW")]
+    assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(0, "COPY_USED_BY_REPEAT_ROW")]
 
 
 def test_misses_of_the_narrower_search_are_searched_again(tmp_path):
@@ -338,7 +338,7 @@ def test_plan_from_an_empty_library_saves_everything_in_order():
     src = [S(k, f"Song {k}", f"Z{k}", added=dt.datetime(2024 - k, 1, 1, tzinfo=UTC)) for k in range(3)]
     plan, _ = build_plan(src, [], find=lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None)
     assert [s.spotify_id for s in plan.saves] == ["id2", "id0"]
-    assert [(u["row"], u["status"]) for u in plan.unmatched] == [(1, "NOT_FOUND_ON_SPOTIFY")]
+    assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(1, "NOT_FOUND_ON_SPOTIFY")]
     assert plan.removals == []
 
 
@@ -361,7 +361,7 @@ def test_a_repeated_song_gets_its_first_or_latest_like(latest, order):
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", dur=260, added=D(2020))                                                 # another length
     plan, _ = build_plan(src, [], find=lambda t: ids[t.row] if t.row < 2 else None,
-                         nearest=lambda t: ids[t.row], latest=latest)
+                         nearest=lambda t: (ids[t.row], LENGTH), latest=latest)
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", added=D(2020))                                                          # already liked
     liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
@@ -369,10 +369,21 @@ def test_a_repeated_song_gets_its_first_or_latest_like(latest, order):
     assert [s.spotify_id for s in plan.saves] == order
 
 
+def test_a_longer_video_on_another_channel_counts_for_the_date(tmp_path):
+    """Only the lookup can read "Artist - Title" on a channel, so the plan goes by the lookup's reason."""
+    f = Finder(Search(by_title={"Song": [T("a", "Song", artist="Artist")], "B": [T("b", "B")], "Song Artist": [T("a", "Song", artist="Artist")]}),
+               tmp_path)
+    src = [S(0, "Song", artist="Artist", added=D(2024)), S(1, "B", added=D(2022)),
+           S(2, "Artist - Song", artist="Some Channel", dur=300, added=D(2020))]
+    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    assert [s.spotify_id for s in plan.saves] == ["a", "b"]
+    assert [u["status"] for u in plan.unmatched] == ["COPY_USED_BY_REPEAT_ROW"]
+
+
 def test_another_mix_or_release_does_not_move_a_song():
     src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song (Live)", added=D(2020))]
     ids = {0: T("a", "Song"), 1: T("b", "B")}
-    plan, _ = build_plan(src, [], find=lambda t: ids.get(t.row), nearest=lambda t: ids[0])
+    plan, _ = build_plan(src, [], find=lambda t: ids.get(t.row), nearest=lambda t: (ids[0], MIX))
     assert [s.spotify_id for s in plan.saves] == ["b", "a"]
     src[2] = S(2, "Song", added=D(2020))
     src[2].spotify_id = "other-release"

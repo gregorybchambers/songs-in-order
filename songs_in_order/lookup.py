@@ -18,6 +18,7 @@ import pathlib
 import re
 from collections import Counter
 from dataclasses import replace
+from typing import NamedTuple
 
 from .backend import Backend
 from .matching import MIXWORDS, artist_set, comparable, match, norm, search_terms, spellings, title_parts
@@ -76,11 +77,17 @@ def readings(t: SourceTrack) -> list[SourceTrack]:
     return [r for r in out if comparable(r)]
 
 
+class Answer(NamedTuple):
+    found: LikedTrack | None
+    near: LikedTrack | None = None      # when nothing was accepted: the nearest rejected result, if any
+    why: str = ""                       # and the reason, one of REASONS
+
+
 class Finder:
     def __init__(self, backend: Backend, workdir: pathlib.Path):
         self.backend = backend
         self.path = workdir / "lookups.jsonl"
-        self.known = {}         # key -> (found, nearest rejected, reason)
+        self.known = {}         # key -> Answer
         if self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 try:
@@ -90,7 +97,7 @@ class Finder:
                 if not d["found"] and d.get("v") != VERSION:
                     continue
                 found, near = (LikedTrack.from_dict(x) if x else None for x in (d["found"], d.get("near")))
-                self.known[tuple(d["key"])] = found, near, d.get("why", "")
+                self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""))
         self.searched = 0
 
     def __call__(self, t: SourceTrack) -> LikedTrack | None:
@@ -98,81 +105,88 @@ class Finder:
             return LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration)
         key = _key(t)
         if key not in self.known:
-            found, near, why = self._search(t)
+            found, near, why = answer = self._search(t)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.path, "a", encoding="utf-8") as f:
                 # the leading newline ends a line that an interrupted run left unfinished
                 f.write("\n" + json.dumps({"key": key, "found": found.to_dict() if found else None,
                                            "near": near.to_dict() if near else None, "why": why,
                                            "v": VERSION}) + "\n")
-            self.known[key] = found, near, why
+            self.known[key] = answer
             self.searched += 1
             if self.searched % 50 == 0:
                 print(f"  looked up {self.searched} songs")
-        return self.known[key][0]
+        return self.known[key].found
 
-    def nearest(self, t: SourceTrack) -> LikedTrack | None:
-        """For a song that was looked up and not found: the same title and artist in another length or mix,
-        or the same named remix by an artist the row doesn't confirm."""
-        return self.known.get(_key(t), (None, None, ""))[1]
+    def nearest(self, t: SourceTrack) -> tuple[LikedTrack | None, str]:
+        """For a song that was looked up and not found: the nearest track, if any, and why it was turned down."""
+        answer = self.known.get(_key(t), Answer(None))
+        return answer.near, answer.why
 
     def why_not(self, source: list[SourceTrack]) -> str:
         """Counts only, no names: why the songs that were looked up and not found weren't accepted."""
         looked_up = [self.known[_key(t)] for t in source if not t.spotify_id and _key(t) in self.known]
-        n = Counter(why for found, _, why in looked_up if not found)
+        n = Counter(answer.why for answer in looked_up if not answer.found)
         lines = [f"  {n[r]:4}  {r}" for r in REASONS if n[r]]
         return "\n".join([f"Why {sum(n.values())} looked-up songs weren't added:", *lines]) if lines else ""
 
-    def _search(self, t: SourceTrack) -> tuple[LikedTrack | None, LikedTrack | None, str]:
+    def _search(self, t: SourceTrack) -> Answer:
         if t.isrc:
             hit = _best(t, self.backend.search(isrc=t.isrc))
             if hit:
-                return hit, None, ""
+                return Answer(hit)
         if not title_parts(t.title)[0] or (t.artist and not comparable(t)):
-            return None, None, UNREADABLE
+            return Answer(None, None, UNREADABLE)
         title, artist = search_terms(t.title, t.artist)
-        seen, asked = self.backend.search(title=title, artist=artist) if artist else [], set()
+        seen = self.backend.search(title=title, artist=artist) if artist else []
         hit = _best(t, seen)
         if hit:
-            return hit, None, ""
+            return Answer(hit)
+
+        asked = set()
+
+        def ask(**query: str) -> None:
+            """Search and add to seen, unless the same words were asked for already, in any order."""
+            [(kind, words)] = query.items()
+            key = kind, frozenset(words.lower().split())
+            if key not in asked:
+                asked.add(key)
+                seen.extend(self.backend.search(**query))
+
         ways = readings(t)
         for r in ways:
             title, artist = search_terms(r.title, r.artist)
-            for words in (f"{form} {artist}" for form in spellings(title)):
-                same = frozenset(words.lower().split())     # swapping title and artist asks nothing new
-                if same not in asked:
-                    asked.add(same)
-                    seen += self.backend.search(words=words)
+            for form in spellings(title):
+                ask(words=f"{form} {artist}")
             hit = _best(r, seen)
             if hit:
-                return hit, None, ""
-        if not NOT_THE_RECORDING.search(norm(t.title)):
+                return Answer(hit)
+        the_recording = not NOT_THE_RECORDING.search(norm(t.title))
+        if the_recording:
             for r in [*ways, replace(t, title=_title(t))]:  # the title alone: a channel only gets in the way
-                words = search_terms(r.title, r.artist)[0]
-                if frozenset(words.lower().split()) not in asked:
-                    asked.add(frozenset(words.lower().split()))
-                    seen += self.backend.search(words=words)
+                ask(words=search_terms(r.title, r.artist)[0])
                 ways += _unseparated(r, seen)
         for r in ways:                                  # last, the artist alone: enough when they have few songs
-            name = search_terms(r.title, r.artist)[1]
-            if not any(_best(w, seen) for w in ways) and name.lower() not in asked:
-                asked.add(name.lower())
-                seen += self.backend.search(artist=name)
-        nears = []
+            if not any(_best(w, seen) for w in ways):
+                ask(artist=search_terms(r.title, r.artist)[1])
+        return _judge(t, ways, seen, the_recording)
+
+
+def _judge(t: SourceTrack, ways: list[SourceTrack], seen: list[LikedTrack], the_recording: bool) -> Answer:
+    """Every search is done: the first reading with a match, else a close length, else the nearest miss."""
+    for accept in (_best, _close):
         for r in ways:
-            hit = _best(r, seen)
+            hit = accept(r, seen)
             if hit:
-                return hit, None, ""
-            nears += filter(None, [_nearest(r, seen)])
-        for r in ways:
-            close = _close(r, seen)
-            if close:
-                return close, None, ""
-        if not nears and not NOT_THE_RECORDING.search(norm(t.title)):
-            remixes = [x for x in seen if same_named_remix(t, x)]
-            nears = [(x, REMIX) for x in sorted(remixes, key=lambda x: abs(x.duration - t.duration))]
-        near, why = nears[0] if nears else (None, _why(ways, seen))
-        return None, near, why
+                return Answer(hit)
+    for r in ways:
+        near = _nearest(r, seen)
+        if near:
+            return Answer(None, *near)
+    remixes = [x for x in seen if same_named_remix(t, x)] if the_recording else []
+    if remixes:
+        return Answer(None, min(remixes, key=lambda x: abs(x.duration - t.duration)), REMIX)
+    return Answer(None, None, _why(ways, seen))
 
 
 def _key(t: SourceTrack) -> tuple:
