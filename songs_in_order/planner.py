@@ -37,6 +37,7 @@ NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
 CHECK_ARTIST = "SAME_REMIX_CHECK_ARTIST"      # nothing in the export confirms who it is by
 EXTRA_COLS = ["liked_at", "spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
 LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
+KEPT_COLS = ["source_row", "title", "artist", "liked_at", "spotify_id", "on_spotify", "liked_on_spotify", "reason"]
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
 
@@ -67,6 +68,8 @@ class Plan:
     untouched: int = 0
     created: str = ""
     looked_up: bool = False        # songs without a match were searched for on Spotify
+    kept: list = field(default_factory=list)      # export songs that need no save of their own, and why
+    source_rows: int = 0           # how many songs the export has
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1)
@@ -214,6 +217,11 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     row_ids = {**{r: liked[j].id for r, j in m.keeper.items()}, **ov["new"], **{r: x.id for r, x in new.items()}}
     dates = like_dates(source, liked, m, row_ids, repeats, nearest, latest) if dated else {}
 
+    kept = []
+    leave = lambda t, sid, name, at, why: kept.append({
+        "source_row": t.row, "title": t.title, "artist": t.artist, "liked_at": iso(t.added) if t.row in really_dated else "",
+        "spotify_id": sid, "on_spotify": name, "liked_on_spotify": at, "reason": why})
+
     items = []   # (sort key, Step)
     for t in source:
         reason = in_export = ""
@@ -222,7 +230,8 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
             lk = liked[m.keeper[t.row]]
             sid, title, artist = lk.id, lk.title, lk.artist
             if cutoff and lk.added_at < cutoff:
-                continue                    # liked on Spotify before the cutoff: keeps its older date
+                leave(t, sid, f"{title} - {artist}", lk.added_at, f"already liked on Spotify before {cutoff[:10]}")
+                continue                    # it keeps its older date
         elif t.row in ov["new"]:
             sid, title, artist, reason = ov["new"][t.row], t.title, t.artist, BY_HAND
         elif t.row in new:
@@ -241,9 +250,11 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
             if m.role[j] == ONLY and lk.added_at >= cutoff:
                 items.append(((lk.added_at, 1, j), Step(0, "save", lk.id, lk.title, lk.artist, "", lk.added_at)))
     items.sort(key=lambda x: x[0])
-    saves, seen = [], set()
+    saves, seen, by_row = [], set(), {str(t.row): t for t in source}
     for _, s in items:
         if s.spotify_id in seen:
+            if s.source_row:
+                leave(by_row[s.source_row], s.spotify_id, f"{s.title} - {s.artist}", "", "same Spotify track as another row")
             continue
         seen.add(s.spotify_id)
         saves.append(s)
@@ -277,7 +288,8 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
                 untouched=sum(1 for t in liked if t.id not in touched),
-                created=iso(dt.datetime.now(dt.timezone.utc)), looked_up=find is not None)
+                created=iso(dt.datetime.now(dt.timezone.utc)), looked_up=find is not None,
+                kept=sorted(kept, key=lambda k: k["source_row"]), source_rows=len(source))
     return plan, m
 
 
@@ -300,11 +312,22 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
         w.writerow(["spotify_id", "title", "artist", "in_export", "source_row", "length", "spotify_length", "seconds_off"])
         for s in new_likes(plan.saves):
             w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row, s.length, s.spotify_length, s.seconds_off])
+    with open(workdir / "kept.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, KEPT_COLS)
+        w.writeheader()
+        w.writerows(plan.kept)
     with open(workdir / "unmatched.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["source_row", "title", "artist", "status", *EXTRA_COLS])
         for u in plan.unmatched:
             w.writerow([u["row"], u["title"], u["artist"], u["status"], *(u.get(c, "") for c in EXTRA_COLS)])
+
+
+def unaccounted(plan: Plan) -> list[int]:
+    """Export rows that are in no list. Always empty unless there is a bug."""
+    listed = ({int(s.source_row) for s in plan.saves if s.source_row} | {u["row"] for u in plan.unmatched}
+              | {k["source_row"] for k in plan.kept})
+    return [r for r in range(plan.source_rows) if r not in listed]
 
 
 def new_likes(saves: list[Step]) -> list[Step]:
@@ -336,6 +359,7 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     remixes = sum(u["status"] == CHECK_ARTIST for u in plan.unmatched)
     sets = sum(bool(u.get("note")) for u in plan.unmatched)
     off = sum(bool(s.seconds_off) for s in plan.saves)
+    lost = unaccounted(plan)
     by_hand = sum(s.reason == BY_HAND for s in plan.saves)
     near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
     reasons = {}
@@ -359,6 +383,10 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
         *([f"  {remixes} of them have the same title and named remix on Spotify: check the artist in {unmatched}"]
           if remixes else []),
         *([f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in {unmatched}"] if sets else []),
+        *([f"Left as they are: {len(plan.kept)} export songs (already liked before the cutoff, or the same track as "
+           f"another row; see {workdir / 'kept.csv'})"] if plan.kept else []),
+        f"Export songs accounted for: {plan.source_rows - len(lost)} of {plan.source_rows}"
+        + (f". Missing source_row: {', '.join(map(str, lost))}. This is a bug: please report it before you run apply" if lost else ""),
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
     ]

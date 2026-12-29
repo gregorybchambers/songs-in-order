@@ -200,6 +200,26 @@ def test_other_spellings_are_searched_and_equal(tmp_path, ours, theirs):
     assert Finder(Literal(), tmp_path)(S(0, ours)).id == "ok"
 
 
+def test_every_export_row_is_listed_somewhere(tmp_path):
+    band = "The Gentle Machines"
+    src = [S(0, "New", added=D(2024)), S(1, "THE GENTLE MACHINES", artist="TWO PERCENT", added=D(2023)),
+           S(2, "Gone", added=D(2022)), S(3, "Liked", added=D(2021)), S(4, "By hand", added=D(2020)), S(5, "By hand too", added=D(2019))]
+    liked = [T("l", "Liked", added="2026-11-20T10:00:00Z"), T("old", "2%", artist=band, added="2014-03-01T10:00:00Z")]
+    finds = {0: T("n", "New"), 1: T("old", "2%", artist=band)}
+    (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n4,h\n5,h\n")
+    plan, _ = build_plan(src, liked, overrides=tmp_path / "overrides.csv", keep_before="2016-05-12",
+                         find=lambda t: finds.get(t.row))
+    assert "old" not in [s.spotify_id for s in plan.saves]                    # a like from before the cutoff is left alone
+    write_plan_files(plan, tmp_path)
+    kept = list(csv.DictReader(open(tmp_path / "kept.csv")))
+    assert [(r["source_row"], r["spotify_id"], r["liked_on_spotify"]) for r in kept] == [
+        ("1", "old", "2014-03-01T10:00:00Z"), ("4", "h", "")]
+    text = summary(plan, tmp_path)
+    assert "Export songs accounted for: 6 of 6" in text and f"{tmp_path}/kept.csv" in text
+    plan.unmatched.clear()
+    assert "Export songs accounted for: 5 of 6. Missing source_row: 2" in summary(plan, tmp_path)
+
+
 def test_songs_chosen_by_hand_are_counted(tmp_path):
     (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n0,a\n")
     plan, _ = build_plan([S(0, "Song")], [], overrides=tmp_path / "overrides.csv")
