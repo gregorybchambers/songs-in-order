@@ -119,7 +119,7 @@ Later: [undo a removal](docs/your-library.md#undo-a-removal), or [update or remo
 
 Add `--demo` to `check`, `plan`, `apply` or `verify` to practice. More options are in [Fine-tune your plan](docs/fine-tune.md).
 
-Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You edit two of them, `removals.csv` and `additions.csv`. [What each file is for](docs/your-library.md#your-files).
+Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You review two of them, `removals.csv` and `additions.csv`, before `apply`. [What each file is for](docs/your-library.md#your-files).
 
 ## When something goes wrong
 

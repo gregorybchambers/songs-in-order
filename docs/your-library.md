@@ -59,11 +59,11 @@ Spotify asks each person to register their own "app". It is only a form, and giv
    ```
 
 2. Check the order. `First saves (oldest)` should name your oldest likes, and `Last saves (newest)` your latest. If they are the wrong way round, export again with the newest like first.
-3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. You can [match them by hand](fine-tune.md#match-a-song-by-hand). A song that seems to be missing altogether may be in `songs-in-order-run/kept.csv`: you had already liked it on Spotify before the cutoff, so it keeps its place and date.
+3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. `liked_at` (in UTC) and `length` help you recognize them. If you want to [match some by hand](fine-tune.md#match-a-song-by-hand), do it now and run `plan` again before steps 4 and 5.
 4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. A number under `seconds_off` means Spotify's version is that much longer (+) or shorter (-), so check those first. **Delete the row of any song you don't want added**, and save the file.
 5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
-Edit these two files last. Running `plan` again replaces them.
+Edit these two files last. Running `plan` again replaces them, but never `overrides.csv`, where you match songs by hand.
 
 **You should see:** a summary with lines like these, from the demo:
 
@@ -77,6 +77,8 @@ Untouched likes: 4
 ```
 
 With `--add-missing` there is also a `New likes` line. If you never ran a transfer, `no transfer burst found` is what you want to see: there are no copies to remove.
+
+`Export songs accounted for` should show the same number twice. If it doesn't, don't run `apply`. A song you can't find in the other files is in `kept.csv`, with the reason. Usually you had already liked it before the date on the `Mode` line, so it keeps its place and date.
 
 If the transfer date is not when yours happened, [set it yourself](fine-tune.md#remove-copies-from-one-transfer-only).
 

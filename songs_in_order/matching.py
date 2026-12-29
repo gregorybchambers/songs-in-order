@@ -4,7 +4,7 @@
 
 A pair is "good" when it is the same recording: Spotify id or ISRC equal, or the same title core,
 a shared artist, compatible mix words (remix, edit, live...) and a length within
-3 seconds. Each source row gets at most one keeper (best score, explicit preferred,
+SAME_LENGTH seconds. Each source row gets at most one keeper (best score, explicit preferred,
 then the older like). Other likes that pair with a source row are extra copies
 (same mix) or other versions (different mix or length).
 """
@@ -21,6 +21,8 @@ MIXWORDS = re.compile(r"\b(mix|remix|edit|dub|version|live|acoustic|instrumental
                       r"extended|radio|mixed|sped|slowed|acapella|cappella|bootleg|flip|interlude|freestyle|session|reprise)\b")
 FILLER = re.compile(r"^(album version|main version|original mix|original version|explicit|clean|single version|"
                     r"lp version|bonus track|mono|stereo)$|remaster")
+
+SAME_LENGTH = 3     # seconds two copies of one recording may differ
 
 KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOTIFY_ONLY"
 REPEAT, NOT_LIKED = "COPY_USED_BY_REPEAT_ROW", "NOT_LIKED_ON_SPOTIFY"     # why a source row has no keeper
@@ -79,8 +81,12 @@ def spellings(title: str) -> list[str]:
     short = symbols(title)
     words = re.sub(r"#(?=\d)", "number ", short.replace("%", " percent").replace("&", " and "))
     words = re.sub(r"\b(?:10|[1-9])\b", lambda m: WORDS[m[0]], words)
-    forms = (title, short, re.sub(r"[%#]", " ", short), words)
-    return list({f.lower(): f for f in (" ".join(f.split()) for f in reversed(forms))}.values())[::-1]
+    out = []
+    for form in (title, short, re.sub(r"[%#]", " ", short), words):
+        form = " ".join(form.split())
+        if form.lower() not in map(str.lower, out):
+            out.append(form)
+    return out
 
 
 def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
@@ -179,7 +185,7 @@ def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
             isrc_same = bool(t.isrc) and s.isrc.upper() == t.isrc
             dd = abs(s.duration - t.duration) if t.duration and s.duration else 0
             mix_ok = _mix_compatible(mix, L[j][0][1])
-            good = id_same or (dd <= 3 and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
+            good = id_same or (dd <= SAME_LENGTH and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
             album_same = norm(s.album) == norm(t.album)
             score = 10 + 100 * id_same + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
             pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd, mix_ok))

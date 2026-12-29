@@ -107,7 +107,7 @@ def cmd_plan(args, workdir):
                          latest=args.latest_like)
     write_plan_files(plan, workdir)
     print(summary(plan, workdir))
-    left_out = {u["row"] for u in plan.unmatched}
+    left_out = {u["source_row"] for u in plan.unmatched}
     why = find.why_not([t for t in source if t.row in left_out]) if find else ""
     if why:
         print("\n" + why)
