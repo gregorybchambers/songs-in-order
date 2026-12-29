@@ -22,6 +22,10 @@ def test_numbers_in_words_equal_numbers_in_symbols():
     assert title_parts("1%") != title_parts("One") and title_parts("Someone")[0] == "someone"
 
 
+def test_letters_that_do_not_decompose():
+    assert title_parts("Søster Æble") == title_parts("Soster Aeble") == ("soster aeble", frozenset())
+
+
 def test_joined_artists_pair_but_other_artists_do_not():
     src = [SourceTrack(0, "Song", "Mira Vale & Ada Quill", duration=200)]
     assert match(src, [L("a", "Song", "", artist="Ada Quill")]).keeper == {0: 0}

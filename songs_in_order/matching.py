@@ -26,8 +26,12 @@ KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOT
 REPEAT, NOT_LIKED = "COPY_USED_BY_REPEAT_ROW", "NOT_LIKED_ON_SPOTIFY"     # why a source row has no keeper
 
 
+LETTERS = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l", "Ł": "L",
+                         "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "TH", "ı": "i"})     # NFKD keeps these
+
+
 def norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "").replace("’", "'").replace("‘", "'")
+    s = unicodedata.normalize("NFKD", s or "").replace("’", "'").replace("‘", "'").translate(LETTERS)
     s = "".join(c for c in s if not unicodedata.combining(c)).lower().replace("&", " and ")
     s = re.sub(r"[^a-z0-9 ]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()

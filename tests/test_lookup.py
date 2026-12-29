@@ -177,6 +177,17 @@ def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title
     assert "1 of them have the same title and named remix" in summary(plan)
 
 
+def test_a_row_with_only_the_remix_and_the_song(tmp_path):
+    hits = [T("no", "Paper Lanterns"), T("other", "Paper Lanterns - Pell Remix"), T("ok", "Paper Lanterns - Bronsted Remix")]
+    b = Search(by_title={"Brønsted Remix Paper Lanterns": hits, "Club Remix Paper Lanterns": [T("x", "Paper Lanterns - Club Remix")]})
+    f = Finder(b, tmp_path)
+    src = [S(0, "Brønsted Remix", artist="Paper Lanterns"), S(1, "Club Remix", artist="Paper Lanterns")]
+    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    assert plan.saves == []
+    assert [(u["status"], u.get("spotify_id")) for u in plan.unmatched] == [
+        ("SAME_REMIX_CHECK_ARTIST", "ok"), ("NOT_FOUND_ON_SPOTIFY", None)]
+
+
 def test_a_generic_mix_or_a_bare_title_needs_the_artist(tmp_path):
     class Everything(Search):
         def search(self, **k):

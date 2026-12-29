@@ -34,8 +34,9 @@ TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
 CLOSE = 25          # seconds; more than this is only suggested
-VERSION = 4         # of the search: misses from an earlier one are searched again
+VERSION = 5         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
+ONLY_A_REMIX = re.compile(r"^[^()\[\]–—-]+\s(?:remix|mix|edit|dub|rework|bootleg|flip|version|vip)$", re.I)
 GENERIC = set("the a original official club extended radio full long short main dance house video new".split())
 
 
@@ -47,10 +48,15 @@ def _title(t: SourceTrack) -> str:
 
 def same_named_remix(t: SourceTrack, x: LikedTrack) -> bool:
     """The same title and the same remix, named after someone ("Ada Quill Remix", not "Club Remix"), by
-    an artist the row doesn't confirm: its artist is empty, or a channel name."""
-    (core, mix), (song, theirs) = title_parts(_title(t)), title_parts(x.title)
-    named = any(set(MIXWORDS.sub(" ", m).split()) - GENERIC for m in mix)
-    return bool(core and named and core == song and mix == theirs
+    an artist the row doesn't confirm: its artist is empty, or a channel name. The row can also hold just
+    the remix as its title and the song as its artist."""
+    named = lambda label: bool(set(MIXWORDS.sub(" ", label).split()) - GENERIC)
+    title = _title(t)
+    if t.artist and ONLY_A_REMIX.search(title) and named(norm(title)):
+        t = replace(t, title=f"{t.artist} ({title})", artist="")
+        title = t.title
+    (core, mix), (song, theirs) = title_parts(title), title_parts(x.title)
+    return bool(core and any(map(named, mix)) and core == song and mix == theirs
                 and not artist_set(t.artist) & artist_set(x.artist))
 
 
