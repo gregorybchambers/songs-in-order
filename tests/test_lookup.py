@@ -191,6 +191,37 @@ def test_repeated_rows_add_a_song_once():
     assert plan.unmatched[0]["status"] == "COPY_USED_BY_REPEAT_ROW"
 
 
+def D(y):
+    return dt.datetime(y, 1, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("latest, order", [(False, ["a", "b"]), (True, ["b", "a"])])
+def test_a_repeated_song_gets_its_first_or_latest_like(latest, order):
+    src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song as a video", added=D(2020))]
+    ids = {0: T("a", "Song"), 1: T("b", "B"), 2: T("a", "Song")}
+    plan, _ = build_plan(src, [], find=lambda t: ids[t.row], latest=latest)                       # found twice
+    assert [s.spotify_id for s in plan.saves] == order
+    src[2] = S(2, "Song", dur=260, added=D(2020))                                                 # another length
+    plan, _ = build_plan(src, [], find=lambda t: ids[t.row] if t.row < 2 else None,
+                         nearest=lambda t: ids[t.row], latest=latest)
+    assert [s.spotify_id for s in plan.saves] == order
+    src[2] = S(2, "Song", added=D(2020))                                                          # already liked
+    liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
+    plan, _ = build_plan(src, liked, latest=latest)
+    assert [s.spotify_id for s in plan.saves] == order
+
+
+def test_another_mix_or_release_does_not_move_a_song():
+    src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song (Live)", added=D(2020))]
+    ids = {0: T("a", "Song"), 1: T("b", "B")}
+    plan, _ = build_plan(src, [], find=lambda t: ids.get(t.row), nearest=lambda t: ids[0])
+    assert [s.spotify_id for s in plan.saves] == ["b", "a"]
+    src[2] = S(2, "Song", added=D(2020))
+    src[2].spotify_id = "other-release"
+    liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
+    assert [s.spotify_id for s in build_plan(src, liked)[0].saves] == ["b", "a"]
+
+
 def test_liked_songs_are_not_looked_up():
     src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
     plan, _ = build_plan(src, [T("a", "Song", "Z1", added="2026-11-20T10:00:00Z")],

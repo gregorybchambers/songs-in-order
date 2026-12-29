@@ -99,7 +99,8 @@ def cmd_plan(args, workdir):
         find = Finder(backend, workdir)
         nearest = find.nearest
     plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
-                         keep_before=args.keep_before or "", find=find, nearest=nearest)
+                         keep_before=args.keep_before or "", find=find, nearest=nearest,
+                         latest=args.latest_like)
     write_plan_files(plan, workdir)
     print(summary(plan))
     left_out = {u["row"] for u in plan.unmatched}
@@ -167,7 +168,7 @@ def main(argv=None) -> int:
     ap.add_argument("--add-missing", action="store_true",
                     help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
     ap.add_argument("--latest-like", action="store_true",
-                    help="with several exports: place a song that is in more than one at its latest like, not its first")
+                    help="place a song you liked more than once, or in several exports, at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")

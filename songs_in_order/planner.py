@@ -129,12 +129,13 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path)
 
 
 def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResult, overridden: dict,
-                 find: Callable[[SourceTrack], LikedTrack | None]) -> tuple[dict, dict]:
-    """Look up source songs that have no keeper. Returns ({row: track to add}, {row: status when none}).
+                 find: Callable[[SourceTrack], LikedTrack | None]) -> tuple[dict, dict, dict]:
+    """Look up source songs that have no keeper. Returns ({row: track to add}, {row: status when none},
+    {row: id of the track, for a song that another row already has}).
     A find that is liked after all (matching didn't see it) becomes that row's keeper instead."""
     index = {t.id: j for j, t in enumerate(liked)}
     used = {liked[j].id for j in m.keeper.values()} | set(overridden.values())
-    new, status = {}, {}
+    new, status, repeats = {}, {}, {}
     for t in source:
         if t.row in m.keeper or t.row in overridden or m.status(t.row) == REPEAT:
             continue
@@ -143,7 +144,7 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
             if m.status(t.row) == NOT_LIKED:
                 status[t.row] = NOT_FOUND
         elif hit.id in used:
-            status[t.row] = REPEAT
+            status[t.row], repeats[t.row] = REPEAT, hit.id
         else:
             used.add(hit.id)
             if hit.id in index:
@@ -151,7 +152,28 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
                 m.role[index[hit.id]] = KEEP
             else:
                 new[t.row] = hit
-    return new, status
+    return new, status, repeats
+
+
+def like_dates(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResult, row_ids: dict, repeats: dict,
+               nearest: Callable[[SourceTrack], LikedTrack | None] | None, latest: bool) -> dict:
+    """{track id: its like date}: the first (or latest) of all the rows that stand for that track. Those are
+    the row it is saved for, repeats of it, and videos of it in another length. Another mix doesn't count."""
+    saved, dates = set(row_ids.values()), {}
+    good = {}
+    for p in m.pairs:
+        if p.good and liked[p.liked].id in saved:
+            good.setdefault(p.row, liked[p.liked].id)
+    for t in source:
+        sid = row_ids.get(t.row) or repeats.get(t.row)
+        if not sid and not t.spotify_id:            # a row that names another Spotify id is a separate release
+            sid = good.get(t.row)
+            near = nearest(t) if nearest and not sid else None
+            if near and near.id in saved and any(p.mix_same for p in match([t], [near]).pairs):
+                sid = near.id
+        if sid:
+            dates.setdefault(sid, []).append(t.added)
+    return {sid: (max if latest else min)(d) for sid, d in dates.items()}
 
 
 def _mmss(seconds: int) -> str:
@@ -161,10 +183,11 @@ def _mmss(seconds: int) -> str:
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
                overrides: pathlib.Path | None = None, keep_before: str = "",
                find: Callable[[SourceTrack], LikedTrack | None] | None = None,
-               nearest: Callable[[SourceTrack], LikedTrack | None] | None = None) -> tuple[Plan, MatchResult]:
+               nearest: Callable[[SourceTrack], LikedTrack | None] | None = None,
+               latest: bool = False) -> tuple[Plan, MatchResult]:
     m = match(source, liked)
     ov = apply_overrides(m, liked, overrides) if overrides else {"new": {}, "keep_also": set()}
-    new, not_added = find_missing(source, liked, m, ov["new"], find) if find else ({}, {})
+    new, not_added, repeats = find_missing(source, liked, m, ov["new"], find) if find else ({}, {}, {})
     dated = any(t.added for t in source)
     if dated:
         fill_dates(source)
@@ -173,6 +196,8 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
         keep_before = iso(parse_iso(keep_before))
         cutoff = max(cutoff, keep_before)
     since = since or detect_transfer_start(liked, m)
+    row_ids = {**{r: liked[j].id for r, j in m.keeper.items()}, **ov["new"], **{r: x.id for r, x in new.items()}}
+    dates = like_dates(source, liked, m, row_ids, repeats, nearest, latest) if dated else {}
 
     items = []   # (sort key, Step)
     for t in source:
@@ -189,9 +214,10 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
             reason, in_export = NEW_LIKE, f"{t.title} - {t.artist}"
         else:
             continue
-        key = (iso(t.added), 0, -t.row) if dated else ("", 0, -t.row)
+        date = iso(dates[sid]) if dated else ""
+        key = (date, 0, -t.row)
         items.append((key, Step(0, "save", sid, title, artist, str(t.row),
-                                iso(t.added) if t.added else "", reason, in_export)))
+                                date, reason, in_export)))
     if dated:
         for j, lk in enumerate(liked):     # liked is newest first: -j keeps same-second order
             if m.role[j] == ONLY and lk.added_at >= cutoff:

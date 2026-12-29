@@ -17,6 +17,8 @@
   another length or mix, nothing is added: `unmatched.csv` names it, and its rows can be used
   as `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an
   earlier version didn't find are searched again.
+- A song on several rows is placed at the first like of all of them, or the latest with
+  `--latest-like`. Before, the most recent row, or the row already paired, set the date.
 
 ## 0.1.0 (2026-12-12)
 
