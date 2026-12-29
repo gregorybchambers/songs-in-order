@@ -71,11 +71,12 @@ class FakeSpotify:
         self._store()
         return out
 
-    def search(self, isrc: str = "", title: str = "", artist: str = "") -> list[LikedTrack]:
+    def search(self, isrc: str = "", title: str = "", artist: str = "", words: str = "") -> list[LikedTrack]:
         self._call()
         self._store()
         hits = [t for t in self.s["catalog"].values()
                 if (t["isrc"] == isrc if isrc else
+                    set(norm(words).split()) <= set(norm(t["title"] + " " + t["artist"]).split()) if words else
                     norm(title) in norm(t["title"]) and artist_set(artist) & artist_set(t["artist"]))]
         return [LikedTrack.from_dict(dict(t, added_at="")) for t in hits]
 

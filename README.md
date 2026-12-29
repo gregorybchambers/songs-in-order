@@ -15,7 +15,7 @@ It starts from wherever you are:
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates. There is no undo command either: you can like a removed song again, but it gets a new date too.
 
-**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild, and finding missing songs on the real Spotify, have not yet been run with it.
+**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild has not yet been run with it.
 
 ## Before you start
 

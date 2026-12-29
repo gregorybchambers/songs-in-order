@@ -38,9 +38,17 @@ Use this if you ran an earlier transfer or rebuild, or if `plan` found no transf
 
 ## Match a song by hand
 
-Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist, mix and length.
+Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist and mix with a length at most 25 seconds off.
 
-1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. Use that number, not your spreadsheet's row number. When you combine exports, it counts through the combined list.
+**Rows marked `ONLY_OTHER_VERSION_ON_SPOTIFY`** have the closest song already filled in: `on_spotify` names it, and `length` and `spotify_length` show how far apart they are. A music video is often longer than the song. To take these suggestions, save a copy of `unmatched.csv` as `overrides.csv` in the same folder, delete the row of any song you don't want, and run `plan` again. If you already have an `overrides.csv`, add the rows to it instead.
+
+**Rows marked `SAME_REMIX_CHECK_ARTIST`** have the same title and the same named remix, but your export has no artist, or a channel name, to compare with. Check the artist in `on_spotify`, then take the suggestion the same way.
+
+**Rows with `long: maybe a full set or mix`** run over 15 minutes. Spotify may have the set as an album or a playlist of separate songs. Compare `length` with the total length Spotify shows there. The tool doesn't look for playlists.
+
+For any other song:
+
+1. Open `songs-in-order-run/unmatched.csv` and note the song's `source_row`. `liked_at` is when you liked it, in UTC. Use that number, not your spreadsheet's row number. When you combine exports, it counts through the combined list.
 2. In Spotify, copy the song's link. The id is the part after `/track/`, before any `?`. The song doesn't have to be liked yet.
 3. Create `songs-in-order-run/overrides.csv`:
 
@@ -97,7 +105,7 @@ Replace `YYYY-MM-DD` with today's date, or the day of a transfer you made after 
 
 ## Use a YouTube Music export
 
-These work, and Soundiiz includes the like dates. They have no ISRC (the recording's id number), so songs are matched by title, artist and length, and `unmatched.csv` may be longer.
+These work, and Soundiiz includes the like dates. They have no ISRC (the recording's id number), so songs are matched by title, artist and length, and `unmatched.csv` may be longer. A liked music video often runs longer than the song, so `--add-missing` accepts up to 25 seconds' difference: check `seconds_off` in `additions.csv`. With a bigger difference, the song is only suggested in `unmatched.csv`. See [Match a song by hand](#match-a-song-by-hand).
 
 ## Try your own export without Spotify
 

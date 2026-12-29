@@ -12,6 +12,26 @@ def test_title_parts_drop_filler_keep_mix():
     assert title_parts("Song (feat. X) - Club Remix") == ("song", frozenset({"club remix"}))
 
 
+def test_featured_artists_are_not_part_of_the_title_or_mix():
+    assert title_parts("Song ft. Ada Quill") == ("song", frozenset())
+    assert title_parts("Song (Club Remix ft. Ada Quill) (Visualizer)") == ("song", frozenset({"club remix"}))
+
+
+def test_numbers_in_words_equal_numbers_in_symbols():
+    assert title_parts("ONE PERCENT") == title_parts("1%") == title_parts("One Per Cent")
+    assert title_parts("1%") != title_parts("One") and title_parts("Someone")[0] == "someone"
+
+
+def test_letters_that_do_not_decompose():
+    assert title_parts("Søster Æble") == title_parts("Soster Aeble") == ("soster aeble", frozenset())
+
+
+def test_joined_artists_pair_but_other_artists_do_not():
+    src = [SourceTrack(0, "Song", "Mira Vale & Ada Quill", duration=200)]
+    assert match(src, [L("a", "Song", "", artist="Ada Quill")]).keeper == {0: 0}
+    assert match(src, [L("a", "Song", "", artist="Mira")]).keeper == {}
+
+
 def test_explicit_preferred_extra_copy_and_remix():
     src = [SourceTrack(0, "Paper Lanterns", "Mira Vale", "Low Tide", "ZZ1", 200),
            SourceTrack(1, "Glasshouse", "Mira Vale", "Low Tide", "ZZ2", 202)]

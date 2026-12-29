@@ -26,11 +26,18 @@ KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOT
 REPEAT, NOT_LIKED = "COPY_USED_BY_REPEAT_ROW", "NOT_LIKED_ON_SPOTIFY"     # why a source row has no keeper
 
 
+LETTERS = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l", "Ł": "L",
+                         "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "TH", "ı": "i"})     # NFKD keeps these
+
+
 def norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "").replace("’", "'").replace("‘", "'")
+    s = unicodedata.normalize("NFKD", s or "").replace("’", "'").replace("‘", "'").translate(LETTERS)
     s = "".join(c for c in s if not unicodedata.combining(c)).lower().replace("&", " and ")
     s = re.sub(r"[^a-z0-9 ]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+CREDIT = re.compile(r"\s(feat\.|ft\.|featuring)\s.*$", re.I)      # "Song ft. Someone", outside or inside brackets
 
 
 def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
@@ -44,8 +51,10 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     elif m:
         segs.append(m.group(1))
         core = core[:m.start()]
+    core = CREDIT.sub("", core)
     mix = []
     for s in segs:
+        s = CREDIT.sub("", s)
         n = norm(s)
         if n.startswith(("feat ", "featuring ", "with ", "from ")) or FILLER.search(n):
             continue
@@ -54,17 +63,42 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     return core.strip(), mix
 
 
+NUMBERS = {w: str(n) for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
+WORDS = {n: w for w, n in NUMBERS.items()}
+
+
+def symbols(title: str) -> str:
+    """Numbers as symbols: "One Percent" -> "1%", "Number One" -> "#1". Services don't agree on which to write."""
+    s = re.sub(r"\b(%s)\b" % "|".join(NUMBERS), lambda m: NUMBERS[m[0].lower()], title, flags=re.I)
+    s = re.sub(r"\b(?:number\s+|no\.\s*)(?=\d)", "#", s, flags=re.I)
+    return re.sub(r"(?<=\d)\s*per\s?cent\b", "%", s, flags=re.I)
+
+
+def spellings(title: str) -> list[str]:
+    """What to search for: the title as written, in symbols, without them (a search may choke on %), and in words."""
+    short = symbols(title)
+    words = re.sub(r"#(?=\d)", "number ", short.replace("%", " percent").replace("&", " and "))
+    words = re.sub(r"\b(?:10|[1-9])\b", lambda m: WORDS[m[0]], words)
+    forms = (title, short, re.sub(r"[%#]", " ", short), words)
+    return list({f.lower(): f for f in (" ".join(f.split()) for f in reversed(forms))}.values())[::-1]
+
+
 def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
     """Title core and mix words, normalized for comparing."""
     core, mix = _split_title(title, artists)
-    return norm(core), frozenset(map(norm, mix))
+    return norm(re.sub(r"#(?=\d)", "number ", symbols(core)).replace("%", " percent ")), frozenset(map(norm, mix))
 
 
 CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"
 
 
+JOINED = re.compile(r"\s+(?:&|feat\.?|ft\.?|featuring)\s+", re.I)
+
+
 def artist_set(a: str) -> set:
-    return {norm(CHANNEL_SUFFIX.sub("", x.strip())) for x in re.split(r"[,;]", a or "")} - {""}
+    """Every name in an artist field. "A & B" counts as A, as B and as the duo, since it can be any of them."""
+    names = [CHANNEL_SUFFIX.sub("", x.strip()) for x in re.split(r"[,;]", a or "")]
+    return {norm(n) for name in names for n in (name, *JOINED.split(name))} - {""}
 
 
 def comparable(t: SourceTrack) -> bool:
@@ -99,6 +133,7 @@ class Pair:
     isrc_same: bool
     album_same: bool
     dur_diff: int
+    mix_same: bool
 
 
 @dataclass
@@ -147,7 +182,7 @@ def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
             good = id_same or (dd <= 3 and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
             album_same = norm(s.album) == norm(t.album)
             score = 10 + 100 * id_same + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
-            pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd))
+            pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd, mix_ok))
 
     res = MatchResult(pairs=pairs)
     taken = set()

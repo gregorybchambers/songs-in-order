@@ -49,7 +49,8 @@ def fetch_dates(export: str, workdir: pathlib.Path) -> int:
                 found += 1
                 w.writerow([t.row, iso(parse_iso(d))])
     print(f"TIDAL favorites read: {len(dates)}; dated {found} of {len(source)} export rows "
-          f"(the rest are no longer favorited and get a date between their neighbours).")
+          f"(the rest are no longer favorited and get a date between their neighbours).\n"
+          f"Dates saved to {workdir / 'dates.csv'}. plan uses them from there.")
     return found
 
 
