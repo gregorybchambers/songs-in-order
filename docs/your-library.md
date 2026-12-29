@@ -6,7 +6,7 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
 
 ## 1. Check your export
 
-1. Export your liked songs from your **old** service as JSON or CSV ([Soundiiz guide](https://soundiiz.com/tutorial/export-soundiiz-to-json)). Keep the order: newest like first.
+1. Export your liked songs from your **old** service as JSON or CSV. In Soundiiz, select the songs, choose **Export as File**, then **JSON**, then **Download File** ([Soundiiz guide](https://soundiiz.com/tutorial/export-soundiiz-to-json)). Keep the order: newest like first.
 2. Move the file into the `songs-in-order` folder. These examples call it `my_export.json`.
 3. Run:
 
@@ -18,16 +18,25 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
 
 ## 2. Connect Spotify
 
-1. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) ([Spotify's instructions](https://developer.spotify.com/documentation/web-api/concepts/apps)).
-2. Set its redirect URI to exactly `http://127.0.0.1:8888/callback`. Spotify does not accept `localhost`.
-3. Copy `.env.example` to `.env` and paste in the app's client id. You don't need a client secret.
-4. Run this, and approve in the browser:
+Spotify asks each person to register their own "app". It is only a form, and gives you an id that lets this tool log in as you.
+
+1. Log in to the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with your Premium account and choose **Create app** ([Spotify's instructions](https://developer.spotify.com/documentation/web-api/concepts/apps)).
+2. Enter any name and description. Under **Redirect URI**, enter exactly `http://127.0.0.1:8888/callback`. Spotify does not accept `localhost`. Accept the terms and choose **Save**.
+3. Copy the **Client ID** from the page that opens. You don't need the client secret.
+4. Make your settings file, in the `songs-in-order` folder. On Windows, use `copy` in place of `cp`:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+5. Open `.env` in a text editor: `open -e .env` on Mac, `notepad .env` on Windows. Its name starts with a dot, so file windows may hide it. Paste the id right after `SPOTIFY_CLIENT_ID=`, and save.
+6. Run this, and approve in the browser:
 
    ```sh
    songs-in-order auth
    ```
 
-**You should see:** `Spotify login saved.` It lasts about six months.
+**You should see:** `Spotify login done. You can close this tab.` in the browser, and `Spotify login saved.` in the terminal. It lasts about six months.
 
 ## 3. Plan, and review what goes
 
@@ -110,3 +119,47 @@ There is no undo command, but you can like a removed song again.
 2. Open `https://open.spotify.com/track/` followed by that id, and like the song.
 
 **You should see:** the song at the top of Liked Songs, with today's date. `snapshot.json` lists every like as it was before your first `apply`.
+
+## When a rebuild goes wrong
+
+- **`No plan in songs-in-order-run/. Run plan first.`**: run `plan`, from the same folder as before.
+- **`no transfer burst found`**: it could not tell when your transfer happened, so it proposes no removals. [Give it the date](fine-tune.md#remove-copies-from-one-transfer-only).
+- **`actions failed`**: run `apply` again to retry them.
+- **`CHECK THE ITEMS ABOVE`**: `verify` found a difference and lists it above that line. Songs you unliked since are fine.
+- **You liked new songs between runs:** `apply` moves them back to the top at the end.
+
+Install, login and daily limit problems are in the [README](../README.md#when-something-goes-wrong).
+
+## Update or remove songs-in-order
+
+**To update**, finish any rebuild first. Then, in the `songs-in-order` folder with `activate` run:
+
+```sh
+git pull
+pip install -e .
+```
+
+**You should see:** `Successfully installed`. Your export, `.env` and `songs-in-order-run/` stay as they are.
+
+**To remove it:**
+
+1. Copy `songs-in-order-run/snapshot.json` somewhere safe if you want to keep the record of your old likes.
+2. Delete the `songs-in-order` folder. Your plans, logs and Spotify login are all inside it.
+3. Remove the app's access on your [Spotify apps page](https://www.spotify.com/account/apps/).
+
+Your Liked Songs stay as they are.
+
+## Your files
+
+These are in `songs-in-order-run/`.
+
+| File | What it's for |
+|---|---|
+| `plan.csv` | every planned change, in order. Editing it does nothing |
+| `additions.csv` | new songs that `--add-missing` will add. You edit this one |
+| `removals.csv` | songs to remove. You edit this one |
+| `unmatched.csv` | songs in your export that won't be saved, because no match was found |
+| `snapshot.json` | your likes before the first change. Keep it |
+| `run_log.csv` | everything done so far. It needs this to resume |
+| `lookups.jsonl` | what `--add-missing` found so far. It needs this to resume |
+| `verify_report.md` | the last check |
