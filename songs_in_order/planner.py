@@ -32,7 +32,8 @@ from .model import LikedTrack, SourceTrack, iso, parse_iso
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
-NEAR_COLS = ["spotify_id", "on_spotify", "length", "spotify_length"]     # unmatched.csv, OTHER_FOUND rows only
+NEAR_COLS = ["spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
+LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
 
@@ -184,7 +185,9 @@ def like_dates(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResul
     return {sid: (max if latest else min)(d) for sid, d in dates.items()}
 
 
-def _mmss(seconds: int) -> str:
+def _clock(seconds: int) -> str:
+    if seconds >= 3600:
+        return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
     return f"{seconds // 60}:{seconds % 60:02d}" if seconds else ""
 
 
@@ -222,7 +225,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
             sid, title, artist = new[t.row].id, new[t.row].title, new[t.row].artist
             reason, in_export = NEW_LIKE, f"{t.title} - {t.artist}"
             off = new[t.row].duration - t.duration if new[t.row].duration and t.duration else 0
-            lengths = _mmss(t.duration), _mmss(new[t.row].duration), f"{off:+d}" if abs(off) > 3 else ""
+            lengths = _clock(t.duration), _clock(new[t.row].duration), f"{off:+d}" if abs(off) > 3 else ""
         else:
             continue
         date = iso(dates[sid]) if dated else ""
@@ -257,13 +260,14 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     for t in source:
         if t.row in m.keeper or t.row in ov["new"] or t.row in new:
             continue
-        u = {"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row)}
+        u = {"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row),
+             "length": _clock(t.duration), "note": SET_NOTE if t.duration > LONG_SET else ""}
         near = nearest(t) if nearest and u["status"] == NOT_FOUND else None
         if near and near.id in seen:
             u["status"] = REPEAT                    # saved for another row already
         elif near:
             u.update(status=OTHER_FOUND, spotify_id=near.id, on_spotify=f"{near.title} - {near.artist}",
-                     length=_mmss(t.duration), spotify_length=_mmss(near.duration))
+                     spotify_length=_clock(near.duration))
         unmatched.append(u)
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
@@ -323,6 +327,7 @@ def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
 
 def summary(plan: Plan) -> str:
     days = -(-(len(plan.saves) + len(plan.removals)) // SAVES_PER_DAY) if plan.saves or plan.removals else 0
+    sets = sum(bool(u.get("note")) for u in plan.unmatched)
     off = sum(bool(s.seconds_off) for s in plan.saves)
     near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
     reasons = {}
@@ -342,6 +347,7 @@ def summary(plan: Plan) -> str:
         + ("" if plan.looked_up else "--add-missing looks for them on Spotify, or ") + "add overrides.csv rows to fix)",
         *([f"  {near} of them are on Spotify in another length or mix only: pick the ones you want from unmatched.csv"]
           if near else []),
+        *([f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in unmatched.csv"] if sets else []),
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
     ]

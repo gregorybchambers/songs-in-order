@@ -152,6 +152,16 @@ def test_a_close_length_is_added_and_shown(tmp_path):
     assert [s.spotify_id for s in reviewed_saves(plan, tmp_path)] == ["ok"]
 
 
+def test_long_sets_are_marked_with_their_length(tmp_path):
+    src = [S(0, "Live at the Pier", dur=4210), S(1, "Song", dur=900), S(2, "Mystery", dur=0)]
+    plan, _ = build_plan(src, [], find=lambda t: None)
+    assert "1 of them run over 15 minutes" in summary(plan)
+    write_plan_files(plan, tmp_path)
+    rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
+    assert [(r["length"], r["note"]) for r in rows] == [
+        ("1:10:10", "long: maybe a full set or mix"), ("15:00", ""), ("", "")]
+
+
 def test_overrides_for_rows_that_moved_are_refused(tmp_path):
     p = tmp_path / "overrides.csv"
     p.write_text("source_row,title,spotify_id\n0,Song,a\n")
@@ -170,7 +180,7 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     write_plan_files(plan, tmp_path / "w")
     rows = list(csv.DictReader(open(tmp_path / "w/unmatched.csv")))
     assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
-        ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "2:50"), ("NOT_FOUND_ON_SPOTIFY", "", "", "")]
+        ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "2:50"), ("NOT_FOUND_ON_SPOTIFY", "", "3:20", "")]
     again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
     assert again(src[0]) is None and again.nearest(src[0]).id == "near" and again.backend.asked == []
     # unmatched.csv works as overrides.csv, rows without a suggestion included
@@ -182,7 +192,7 @@ def test_a_suggestion_that_is_saved_anyway_is_not_offered():
     src = [S(0, "Song", dur=240), S(1, "Song")]
     plan, _ = build_plan(src, [], find=lambda t: T("a", "Song") if t.row else None, nearest=lambda t: T("a", "Song"))
     assert [s.spotify_id for s in plan.saves] == ["a"]
-    assert plan.unmatched == [{"row": 0, "title": "Song", "artist": "Mira Vale", "status": "COPY_USED_BY_REPEAT_ROW"}]
+    assert [(u["row"], u["status"]) for u in plan.unmatched] == [(0, "COPY_USED_BY_REPEAT_ROW")]
 
 
 def test_misses_of_the_narrower_search_are_searched_again(tmp_path):
