@@ -15,7 +15,7 @@ from .combine import combine
 from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
-from .planner import Plan, build_plan, new_likes, reviewed_removals, reviewed_saves, summary, write_plan_files
+from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
 
@@ -122,7 +122,7 @@ def cmd_apply(args, workdir):
     backend = _backend(args, workdir)
     first = not (workdir / "run_log.csv").exists()
     if first and backend.writes:
-        added = len(new_likes(plan.saves))
+        added = sum(s.reason in (NEW_LIKE, BY_HAND) for s in plan.saves)
         print(f"This will remove {len(removals)} extra copies and re-save {len(plan.saves) - added} songs"
               + (f", and add {added} new to your Liked Songs," if added else "") + f" on {backend.name}.\n"
               f"{'Saved' if added else 'Re-saved'} songs show today's date (Spotify does not let apps set like dates). "

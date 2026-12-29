@@ -64,18 +64,29 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
 
 
 NUMBERS = {w: str(n) for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
+WORDS = {n: w for w, n in NUMBERS.items()}
 
 
-def digits(title: str) -> str:
-    """Numbers as symbols: "One Percent" -> "1%". Services don't agree on which to write."""
+def symbols(title: str) -> str:
+    """Numbers as symbols: "One Percent" -> "1%", "Number One" -> "#1". Services don't agree on which to write."""
     s = re.sub(r"\b(%s)\b" % "|".join(NUMBERS), lambda m: NUMBERS[m[0].lower()], title, flags=re.I)
+    s = re.sub(r"\b(?:number\s+|no\.\s*)(?=\d)", "#", s, flags=re.I)
     return re.sub(r"(?<=\d)\s*per\s?cent\b", "%", s, flags=re.I)
+
+
+def spellings(title: str) -> list[str]:
+    """What to search for: the title as written, in symbols, without them (a search may choke on %), and in words."""
+    short = symbols(title)
+    words = re.sub(r"#(?=\d)", "number ", short.replace("%", " percent").replace("&", " and "))
+    words = re.sub(r"\b(?:10|[1-9])\b", lambda m: WORDS[m[0]], words)
+    forms = (title, short, re.sub(r"[%#]", " ", short), words)
+    return list({f.lower(): f for f in (" ".join(f.split()) for f in reversed(forms))}.values())[::-1]
 
 
 def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
     """Title core and mix words, normalized for comparing."""
     core, mix = _split_title(title, artists)
-    return norm(digits(core).replace("%", " percent ")), frozenset(map(norm, mix))
+    return norm(re.sub(r"#(?=\d)", "number ", symbols(core)).replace("%", " percent ")), frozenset(map(norm, mix))
 
 
 CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"

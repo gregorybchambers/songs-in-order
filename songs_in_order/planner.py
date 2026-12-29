@@ -32,6 +32,7 @@ from .model import LikedTrack, SourceTrack, iso, parse_iso
 
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
+BY_HAND = "chosen in overrides.csv"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
 CHECK_ARTIST = "SAME_REMIX_CHECK_ARTIST"      # nothing in the export confirms who it is by
 EXTRA_COLS = ["liked_at", "spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
@@ -223,7 +224,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
             if cutoff and lk.added_at < cutoff:
                 continue                    # liked on Spotify before the cutoff: keeps its older date
         elif t.row in ov["new"]:
-            sid, title, artist = ov["new"][t.row], t.title, t.artist
+            sid, title, artist, reason = ov["new"][t.row], t.title, t.artist, BY_HAND
         elif t.row in new:
             sid, title, artist = new[t.row].id, new[t.row].title, new[t.row].artist
             reason, in_export = NEW_LIKE, f"{t.title} - {t.artist}"
@@ -335,6 +336,7 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     remixes = sum(u["status"] == CHECK_ARTIST for u in plan.unmatched)
     sets = sum(bool(u.get("note")) for u in plan.unmatched)
     off = sum(bool(s.seconds_off) for s in plan.saves)
+    by_hand = sum(s.reason == BY_HAND for s in plan.saves)
     near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
     reasons = {}
     for s in plan.removals:
@@ -342,10 +344,11 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     lines = [
         f"Mode: {plan.mode}" + (f"; likes before {plan.cutoff[:10]} are never touched" if plan.cutoff else
                                 "; Spotify likes not in the export are left as they are"),
-        f"Re-saves: {len(plan.saves) - len(new_likes(plan.saves))} (each gets today's date; order is what's preserved)",
+        f"Re-saves: {len(plan.saves) - len(new_likes(plan.saves)) - by_hand} (each gets today's date; order is what's preserved)",
         *([f"New likes: {len(new_likes(plan.saves))} (found on Spotify, not liked yet; see {additions})"]
           if plan.looked_up else []),
         *([f"  {off} of them are longer or shorter on Spotify: check seconds_off in {additions}"] if off else []),
+        *([f"New likes you chose: {by_hand} (from {workdir / 'overrides.csv'})"] if by_hand else []),
         f"Removals proposed: {len(plan.removals)}" + (" (" + ", ".join(f"{v} {k}" for k, v in reasons.items()) + ")" if reasons else "")
         + (f"; transfer detected from {plan.since[:16].replace('T', ' ')} UTC" if plan.since else
            "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"),

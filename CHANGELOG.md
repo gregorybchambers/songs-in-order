@@ -13,7 +13,7 @@
   carries on where it stopped.
 - `--add-missing` finds more: two artists in one field (`A & B`), `ft.` credits outside brackets,
   title and artist swapped, video-style titles (`Artist - Title` on another channel,
-  `| Official Video`), numbers in words (`Two Percent` is `2%`), and no separator between
+  `| Official Video`), numbers in words or symbols (`Two Percent` is `2%`), and no separator between
   artist and title. A song that differs only in length, by up to 25 seconds, is added, and
   `additions.csv` shows the difference. With a bigger difference or another mix, nothing is
   added: `unmatched.csv` names it (also when only the artist is missing but the title names a
@@ -21,6 +21,7 @@
   earlier version didn't find are searched again.
 - `unmatched.csv` shows when you liked each song and its length, and marks anything over 15 minutes as a possible
   full set or mix, to compare with an album or playlist on Spotify.
+- `plan` counts the new songs you chose in `overrides.csv` on their own line.
 - Messages that name a file say which folder it is in.
 - A song on several rows is placed at the first like of all of them, or the latest with
   `--latest-like`. Before, the most recent row, or the row already paired, set the date.

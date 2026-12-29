@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import replace
 
 from .backend import Backend
-from .matching import MIXWORDS, artist_set, comparable, digits, match, norm, search_terms, title_parts
+from .matching import MIXWORDS, artist_set, comparable, match, norm, search_terms, spellings, title_parts
 from .model import LikedTrack, SourceTrack
 
 # why nothing was accepted, nearest miss first
@@ -34,7 +34,7 @@ TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
 CLOSE = 25          # seconds; more than this is only suggested
-VERSION = 5         # of the search: misses from an earlier one are searched again
+VERSION = 6         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
 ONLY_A_REMIX = re.compile(r"^[^()\[\]–—-]+\s(?:remix|mix|edit|dub|rework|bootleg|flip|version|vip)$", re.I)
 GENERIC = set("the a original official club extended radio full long short main dance house video new".split())
@@ -138,7 +138,7 @@ class Finder:
         ways = readings(t)
         for r in ways:
             title, artist = search_terms(r.title, r.artist)
-            for words in (f"{title} {artist}", f"{digits(title)} {artist}"):
+            for words in (f"{form} {artist}" for form in spellings(title)):
                 same = frozenset(words.lower().split())     # swapping title and artist asks nothing new
                 if same not in asked:
                     asked.add(same)
@@ -153,6 +153,11 @@ class Finder:
                     asked.add(frozenset(words.lower().split()))
                     seen += self.backend.search(words=words)
                 ways += _unseparated(r, seen)
+        for r in ways:                                  # last, the artist alone: enough when they have few songs
+            name = search_terms(r.title, r.artist)[1]
+            if not any(_best(w, seen) for w in ways) and name.lower() not in asked:
+                asked.add(name.lower())
+                seen += self.backend.search(artist=name)
         nears = []
         for r in ways:
             hit = _best(r, seen)

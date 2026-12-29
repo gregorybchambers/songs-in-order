@@ -75,3 +75,5 @@ def test_search_asks_by_isrc_or_by_title_and_artist(backend, monkeypatch):
     assert asked[1][2]["q"] == "track:Song Part 2 artist:Mira Vale"
     backend.search(words="Song: Mira Vale & Ada Quill")
     assert asked[2][2]["q"] == "Song Mira Vale & Ada Quill"
+    backend.search(artist="Mira Vale")
+    assert asked[3][2]["q"] == 'artist:"Mira Vale"'

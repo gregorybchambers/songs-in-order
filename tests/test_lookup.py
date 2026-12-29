@@ -52,7 +52,8 @@ def test_falls_back_to_title_and_artist(tmp_path):
 def test_search_title_keeps_the_mix_and_drops_the_video_artist(tmp_path):
     b = Search()
     Finder(b, tmp_path)(S(0, "Mira Vale - Don't Go (Club Remix) (Official Video)", artist="Mira Vale - Topic"))
-    assert b.asked == [("Don't Go Club Remix", "Mira Vale"), "Don't Go Club Remix Mira Vale", "Don't Go Club Remix"]
+    assert b.asked == [("Don't Go Club Remix", "Mira Vale"), "Don't Go Club Remix Mira Vale", "Don't Go Club Remix",
+                       ("", "Mira Vale")]
 
 
 def test_two_artists_in_one_field(tmp_path):
@@ -176,6 +177,34 @@ def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title
     assert plan.saves == []
     assert [(u["status"], u["spotify_id"]) for u in plan.unmatched] == [("SAME_REMIX_CHECK_ARTIST", "ok")]
     assert "1 of them have the same title and named remix" in summary(plan, tmp_path)
+
+
+@pytest.mark.parametrize("answers", [
+    lambda k: "2%" in k.get("words", ""),                               # only when asked for the symbol
+    lambda k: k.get("words", "").lower().split() == ["2", "the", "gentle", "machines"],     # % breaks the search
+    lambda k: k.get("artist") == "THE GENTLE MACHINES" and not k.get("title"),              # only by the band alone
+])
+def test_the_search_that_finds_a_swapped_number_song_is_really_sent(tmp_path, answers):
+    class Strict(Search):
+        def search(self, **k):
+            return [T("ok", "2%", artist="The Gentle Machines")] if answers(k) else [T("no", "Other", artist="Someone")]
+    assert Finder(Strict(), tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+
+
+@pytest.mark.parametrize("ours, theirs", [("2%", "two percent"), ("Number One", "#1"), ("You & I", "you and i"),
+                                          ("No. 1", "number one")])
+def test_other_spellings_are_searched_and_equal(tmp_path, ours, theirs):
+    class Literal(Search):
+        def search(self, words="", **k):
+            return [T("ok", theirs)] if theirs in words.lower() else []
+    assert Finder(Literal(), tmp_path)(S(0, ours)).id == "ok"
+
+
+def test_songs_chosen_by_hand_are_counted(tmp_path):
+    (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n0,a\n")
+    plan, _ = build_plan([S(0, "Song")], [], overrides=tmp_path / "overrides.csv")
+    text = summary(plan, tmp_path)
+    assert "Re-saves: 0 " in text and f"New likes you chose: 1 (from {tmp_path}/overrides.csv)" in text
 
 
 def test_a_row_with_only_the_remix_and_the_song(tmp_path):
