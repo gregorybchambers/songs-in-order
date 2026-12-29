@@ -42,6 +42,8 @@ Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which 
 
 **Rows marked `ONLY_OTHER_VERSION_ON_SPOTIFY`** have the closest song already filled in: `on_spotify` names it, and `length` and `spotify_length` show how far apart they are. A music video is often longer than the song. To take these suggestions, save a copy of `unmatched.csv` as `overrides.csv` in the same folder, delete the row of any song you don't want, and run `plan` again. If you already have an `overrides.csv`, add the rows to it instead.
 
+**Rows marked `SAME_REMIX_CHECK_ARTIST`** have the same title and the same named remix, but your export has no artist, or a channel name, to compare with. Check the artist in `on_spotify`, then take the suggestion the same way.
+
 **Rows with `long: maybe a full set or mix`** run over 15 minutes. Spotify may have the set as an album or a playlist of separate songs. Compare `length` with the total length Spotify shows there. The tool doesn't look for playlists.
 
 For any other song:

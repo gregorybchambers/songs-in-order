@@ -51,7 +51,7 @@ def test_falls_back_to_title_and_artist(tmp_path):
 def test_search_title_keeps_the_mix_and_drops_the_video_artist(tmp_path):
     b = Search()
     Finder(b, tmp_path)(S(0, "Mira Vale - Don't Go (Club Remix) (Official Video)", artist="Mira Vale - Topic"))
-    assert b.asked == [("Don't Go Club Remix", "Mira Vale"), "Don't Go Club Remix Mira Vale"]
+    assert b.asked == [("Don't Go Club Remix", "Mira Vale"), "Don't Go Club Remix Mira Vale", "Don't Go Club Remix"]
 
 
 def test_two_artists_in_one_field(tmp_path):
@@ -160,6 +160,36 @@ def test_long_sets_are_marked_with_their_length(tmp_path):
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
     assert [(r["length"], r["note"]) for r in rows] == [
         ("1:10:10", "long: maybe a full set or mix"), ("15:00", ""), ("", "")]
+
+
+@pytest.mark.parametrize("title, artist", [
+    ("Song (Ada Quill Remix)", ""), ("Song (Ada Quill Remix)", "Night Uploads"),
+    ("Song - Ada Quill Remix | Official Audio", "Night Uploads")])
+def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title, artist):
+    class Catalog(Search):                                 # one unknown word and the search finds nothing
+        def search(self, isrc="", title="", artist="", words=""):
+            return [T("no", "Song"), T("other", "Song (Pell Remix)"), T("ok", "Song - Ada Quill Remix")] if set(
+                words.lower().split()) == {"song", "ada", "quill", "remix"} else []
+    f = Finder(Catalog(), tmp_path)
+    plan, _ = build_plan([S(0, title, artist=artist)], [], find=f, nearest=f.nearest)
+    assert plan.saves == []
+    assert [(u["status"], u["spotify_id"]) for u in plan.unmatched] == [("SAME_REMIX_CHECK_ARTIST", "ok")]
+    assert "1 of them have the same title and named remix" in summary(plan)
+
+
+def test_a_generic_mix_or_a_bare_title_needs_the_artist(tmp_path):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("a", "Song"), T("b", "Song (Club Remix)"), T("c", "Song (Live)")]
+    f = Finder(Everything(), tmp_path)
+    for k, title in enumerate(["Song", "Song (Club Remix)", "Song (Live)"]):
+        for artist in ("", "Night Uploads"):
+            assert f(S(k, title, artist=artist)) is None and f.nearest(S(k, title, artist=artist)) is None
+
+
+def test_an_empty_artist_can_be_in_the_title(tmp_path):
+    b = Search(by_title={"Song Mira Vale": [T("ok", "Song")]})
+    assert Finder(b, tmp_path)(S(0, "Mira Vale - Song (Official Video)", artist="")).id == "ok"
 
 
 def test_unmatched_has_the_like_date_and_still_works_as_overrides(tmp_path):

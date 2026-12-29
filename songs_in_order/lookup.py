@@ -25,29 +25,43 @@ from .model import LikedTrack, SourceTrack
 
 # why nothing was accepted, nearest miss first
 LENGTH, MIX = "same song, another length", "same song, another mix"
+REMIX = "same title and named remix, artist not confirmed"
 ARTIST, TITLE = "same title, another artist", "same artist, another title"
 UNRELATED, NOTHING, UNREADABLE = "only unrelated results", "no results", "title or artist can't be compared"
-REASONS = [LENGTH, MIX, ARTIST, TITLE, UNRELATED, NOTHING, UNREADABLE]
+REASONS = [LENGTH, MIX, REMIX, ARTIST, TITLE, UNRELATED, NOTHING, UNREADABLE]
 
 TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(?:video|audio|visuali[sz]er)|"
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
 CLOSE = 25          # seconds; more than this is only suggested
-VERSION = 3         # of the search: misses from an earlier one are searched again
+VERSION = 4         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
+GENERIC = set("the a original official club extended radio full long short main dance house video new".split())
+
+
+def _title(t: SourceTrack) -> str:
+    """The title without a "| Official Video" tail, unless the tail names a mix."""
+    title = TAIL.sub("", t.title).strip()
+    return title if title and not MIXWORDS.search(norm(t.title[len(title):])) else t.title
+
+
+def same_named_remix(t: SourceTrack, x: LikedTrack) -> bool:
+    """The same title and the same remix, named after someone ("Ada Quill Remix", not "Club Remix"), by
+    an artist the row doesn't confirm: its artist is empty, or a channel name."""
+    (core, mix), (song, theirs) = title_parts(_title(t)), title_parts(x.title)
+    named = any(set(MIXWORDS.sub(" ", m).split()) - GENERIC for m in mix)
+    return bool(core and named and core == song and mix == theirs
+                and not artist_set(t.artist) & artist_set(x.artist))
 
 
 def readings(t: SourceTrack) -> list[SourceTrack]:
     """The row as written, then the other ways a video can name a song: without a "| Official Video"
     tail, as "Artist - Title" on someone else's channel, and with title and artist swapped."""
-    out, title = [t], TAIL.sub("", t.title).strip()
-    said = norm(t.title)
-    if NOT_THE_RECORDING.search(said):
-        return out
-    if title and title != t.title and not MIXWORDS.search(norm(t.title[len(title):])):
+    out, title = [t], _title(t)
+    if NOT_THE_RECORDING.search(norm(t.title)):
+        return [r for r in out if comparable(r)]
+    if title != t.title:
         out.append(replace(t, title=title))
-    else:
-        title = t.title
     left, *right = DASH.split(title, maxsplit=1)
     if right and not artist_set(left) & artist_set(t.artist) and not MIXWORDS.search(norm(DASH.split(right[0])[0].split("(")[0])):
         out.append(replace(t, title=right[0], artist=left))
@@ -92,7 +106,8 @@ class Finder:
         return self.known[key][0]
 
     def nearest(self, t: SourceTrack) -> LikedTrack | None:
-        """For a song that was looked up and not found: the same title and artist in another length or mix."""
+        """For a song that was looked up and not found: the same title and artist in another length or mix,
+        or the same named remix by an artist the row doesn't confirm."""
         return self.known.get(_key(t), (None, None, ""))[1]
 
     def why_not(self, source: list[SourceTrack]) -> str:
@@ -107,10 +122,10 @@ class Finder:
             hit = _best(t, self.backend.search(isrc=t.isrc))
             if hit:
                 return hit, None, ""
-        if not comparable(t):
+        if not title_parts(t.title)[0] or (t.artist and not comparable(t)):
             return None, None, UNREADABLE
         title, artist = search_terms(t.title, t.artist)
-        seen, asked = self.backend.search(title=title, artist=artist), set()
+        seen, asked = self.backend.search(title=title, artist=artist) if artist else [], set()
         hit = _best(t, seen)
         if hit:
             return hit, None, ""
@@ -126,12 +141,11 @@ class Finder:
             if hit:
                 return hit, None, ""
         if not NOT_THE_RECORDING.search(norm(t.title)):
-            for r in list(ways):
-                if not DASH.search(r.title):            # maybe "Artist Title": the channel only gets in the way
-                    words = search_terms(r.title, r.artist)[0]
-                    if frozenset(words.lower().split()) not in asked:
-                        asked.add(frozenset(words.lower().split()))
-                        seen += self.backend.search(words=words)
+            for r in [*ways, replace(t, title=_title(t))]:  # the title alone: a channel only gets in the way
+                words = search_terms(r.title, r.artist)[0]
+                if frozenset(words.lower().split()) not in asked:
+                    asked.add(frozenset(words.lower().split()))
+                    seen += self.backend.search(words=words)
                 ways += _unseparated(r, seen)
         nears = []
         for r in ways:
@@ -143,6 +157,9 @@ class Finder:
             close = _close(r, seen)
             if close:
                 return close, None, ""
+        if not nears and not NOT_THE_RECORDING.search(norm(t.title)):
+            remixes = [x for x in seen if same_named_remix(t, x)]
+            nears = [(x, REMIX) for x in sorted(remixes, key=lambda x: abs(x.duration - t.duration))]
         near, why = nears[0] if nears else (None, _why(ways, seen))
         return None, near, why
 

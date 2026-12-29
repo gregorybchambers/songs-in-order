@@ -26,12 +26,14 @@ import pathlib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
-from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, MatchResult, match
+from .lookup import same_named_remix
+from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, MatchResult, comparable, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
 
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
+CHECK_ARTIST = "SAME_REMIX_CHECK_ARTIST"      # nothing in the export confirms who it is by
 EXTRA_COLS = ["liked_at", "spotify_id", "on_spotify", "length", "spotify_length", "note"]     # unmatched.csv
 LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
@@ -177,7 +179,7 @@ def like_dates(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResul
         sid = row_ids.get(t.row) or repeats.get(t.row)
         if not sid and not t.spotify_id:            # a row that names another Spotify id is a separate release
             sid = good.get(t.row)
-            near = nearest(t) if nearest and not sid else None
+            near = nearest(t) if nearest and not sid and comparable(t) else None
             if near and near.id in saved and any(p.mix_same for p in match([t], [near]).pairs):
                 sid = near.id
         if sid:
@@ -264,10 +266,11 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
         u = {"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row),
              "liked_at": iso(t.added) if t.row in really_dated else "", "length": _clock(t.duration), "note": SET_NOTE if t.duration > LONG_SET else ""}
         near = nearest(t) if nearest and u["status"] == NOT_FOUND else None
-        if near and near.id in seen:
+        remix = near and same_named_remix(t, near)
+        if near and near.id in seen and not remix:
             u["status"] = REPEAT                    # saved for another row already
         elif near:
-            u.update(status=OTHER_FOUND, spotify_id=near.id, on_spotify=f"{near.title} - {near.artist}",
+            u.update(status=CHECK_ARTIST if remix else OTHER_FOUND, spotify_id=near.id, on_spotify=f"{near.title} - {near.artist}",
                      spotify_length=_clock(near.duration))
         unmatched.append(u)
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
@@ -328,6 +331,7 @@ def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
 
 def summary(plan: Plan) -> str:
     days = -(-(len(plan.saves) + len(plan.removals)) // SAVES_PER_DAY) if plan.saves or plan.removals else 0
+    remixes = sum(u["status"] == CHECK_ARTIST for u in plan.unmatched)
     sets = sum(bool(u.get("note")) for u in plan.unmatched)
     off = sum(bool(s.seconds_off) for s in plan.saves)
     near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
@@ -348,6 +352,8 @@ def summary(plan: Plan) -> str:
         + ("" if plan.looked_up else "--add-missing looks for them on Spotify, or ") + "add overrides.csv rows to fix)",
         *([f"  {near} of them are on Spotify in another length or mix only: pick the ones you want from unmatched.csv"]
           if near else []),
+        *([f"  {remixes} of them have the same title and named remix on Spotify: check the artist in unmatched.csv"]
+          if remixes else []),
         *([f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in unmatched.csv"] if sets else []),
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
