@@ -61,7 +61,7 @@ Edit these two files last. Running `plan` again replaces them.
 ```
 Re-saves: 24 (each gets today's date; order is what's preserved)
 Removals proposed: 7 (6 extra copy of the same mix, 1 other version); transfer detected from 2026-11-20 10:00 UTC
-Source songs without a match: 2 (see unmatched.csv; --add-missing looks for them on Spotify, or add overrides.csv rows to fix)
+Source songs without a match: 2 (see songs-in-order-demo/unmatched.csv; --add-missing looks for them on Spotify)
 Untouched likes: 4
 ```
 

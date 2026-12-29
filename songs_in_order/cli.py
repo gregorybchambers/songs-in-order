@@ -61,7 +61,7 @@ def _source(args, workdir: pathlib.Path):
         parts.append((path, source))
     undated = [source for _, source in parts if not any(t.added for t in source)]
     if len(undated) == 1 and apply_dates_file(undated[0], workdir):
-        print("Using like dates from dates.csv (date adapter).")
+        print(f"Using like dates from {workdir / 'dates.csv'} (date adapter).")
     if len(parts) > 1:
         source, same = combine(parts, latest=args.latest_like)
         print(f"Combined: {len(source)} songs from {len(parts)} exports"
@@ -102,15 +102,17 @@ def cmd_plan(args, workdir):
                          keep_before=args.keep_before or "", find=find, nearest=nearest,
                          latest=args.latest_like)
     write_plan_files(plan, workdir)
-    print(summary(plan))
+    print(summary(plan, workdir))
     left_out = {u["row"] for u in plan.unmatched}
     why = find.why_not([t for t in source if t.row in left_out]) if find else ""
     if why:
         print("\n" + why)
-    print(f"\nWrote {workdir}/plan.csv, removals.csv, additions.csv and unmatched.csv. Nothing on Spotify changed.\n"
-          f"Review removals.csv: delete any row to keep that song."
-          + (" Review additions.csv: delete any row to not add that song." if args.add_missing else "")
-          + " Then run apply.")
+    print("\nNothing on Spotify changed. Before you run apply, look at:\n"
+          + (f"  {workdir / 'additions.csv'}: delete the row of any song you don't want added\n" if args.add_missing else "")
+          + f"  {workdir / 'removals.csv'}: delete the row of any song you want to keep\n"
+          + (f"  {workdir / 'unmatched.csv'}: songs left out. To choose a match yourself, put its row in "
+             f"{overrides} and run plan again\n" if plan.unmatched else "")
+          + f"Every planned change is in {workdir / 'plan.csv'}. Running plan again replaces these files, except {overrides}.")
     return 0
 
 
@@ -124,7 +126,7 @@ def cmd_apply(args, workdir):
         print(f"This will remove {len(removals)} extra copies and re-save {len(plan.saves) - added} songs"
               + (f", and add {added} new to your Liked Songs," if added else "") + f" on {backend.name}.\n"
               f"{'Saved' if added else 'Re-saved'} songs show today's date (Spotify does not let apps set like dates). "
-              f"A snapshot is saved first.")
+              f"A snapshot is saved to {workdir / 'snapshot.json'} first.")
         if not args.yes and input('Type "yes" to continue: ').strip().lower() != "yes":
             print("Stopped; nothing changed.")
             return 1
@@ -135,6 +137,7 @@ def cmd_verify(args, workdir):
     plan = _load_plan(workdir)
     ok, text = verify(plan, reviewed_removals(plan, workdir), _backend(args, workdir), workdir)
     print(text)
+    print(f"Report saved to {workdir / 'verify_report.md'}.")
     return 0 if ok else 1
 
 

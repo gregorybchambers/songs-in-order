@@ -121,7 +121,7 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path,
                 continue
             if r.get("title") and r["title"] != titles.get(row):
                 raise SystemExit(f"{path}: row {row} is no longer \"{r['title']}\". The rows have moved since this file "
-                                 "was made. Take the new source_row from unmatched.csv, or delete the line.")
+                                 f"was made. Take the new source_row from {path.with_name('unmatched.csv')}, or delete the line.")
             if (r.get("keep_also") or "").strip().lower() in ("yes", "y", "1", "true"):
                 keep_also.add(sid)
                 continue
@@ -329,7 +329,8 @@ def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
     return [s for s in plan.saves if s.reason != NEW_LIKE or s.spotify_id in ids]
 
 
-def summary(plan: Plan) -> str:
+def summary(plan: Plan, workdir: pathlib.Path) -> str:
+    additions, unmatched = workdir / "additions.csv", workdir / "unmatched.csv"
     days = -(-(len(plan.saves) + len(plan.removals)) // SAVES_PER_DAY) if plan.saves or plan.removals else 0
     remixes = sum(u["status"] == CHECK_ARTIST for u in plan.unmatched)
     sets = sum(bool(u.get("note")) for u in plan.unmatched)
@@ -342,19 +343,19 @@ def summary(plan: Plan) -> str:
         f"Mode: {plan.mode}" + (f"; likes before {plan.cutoff[:10]} are never touched" if plan.cutoff else
                                 "; Spotify likes not in the export are left as they are"),
         f"Re-saves: {len(plan.saves) - len(new_likes(plan.saves))} (each gets today's date; order is what's preserved)",
-        *([f"New likes: {len(new_likes(plan.saves))} (found on Spotify, not liked yet; see additions.csv)"]
+        *([f"New likes: {len(new_likes(plan.saves))} (found on Spotify, not liked yet; see {additions})"]
           if plan.looked_up else []),
-        *([f"  {off} of them are longer or shorter on Spotify: check seconds_off in additions.csv"] if off else []),
+        *([f"  {off} of them are longer or shorter on Spotify: check seconds_off in {additions}"] if off else []),
         f"Removals proposed: {len(plan.removals)}" + (" (" + ", ".join(f"{v} {k}" for k, v in reasons.items()) + ")" if reasons else "")
         + (f"; transfer detected from {plan.since[:16].replace('T', ' ')} UTC" if plan.since else
            "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"),
-        f"Source songs without a match: {len(plan.unmatched)} (see unmatched.csv; "
-        + ("" if plan.looked_up else "--add-missing looks for them on Spotify, or ") + "add overrides.csv rows to fix)",
-        *([f"  {near} of them are on Spotify in another length or mix only: pick the ones you want from unmatched.csv"]
+        f"Source songs without a match: {len(plan.unmatched)} (see {unmatched}"
+        + (")" if plan.looked_up else "; --add-missing looks for them on Spotify)"),
+        *([f"  {near} of them are on Spotify in another length or mix only: pick the ones you want from {unmatched}"]
           if near else []),
-        *([f"  {remixes} of them have the same title and named remix on Spotify: check the artist in unmatched.csv"]
+        *([f"  {remixes} of them have the same title and named remix on Spotify: check the artist in {unmatched}"]
           if remixes else []),
-        *([f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in unmatched.csv"] if sets else []),
+        *([f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in {unmatched}"] if sets else []),
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
     ]

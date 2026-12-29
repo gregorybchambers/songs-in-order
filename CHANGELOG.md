@@ -21,6 +21,7 @@
   earlier version didn't find are searched again.
 - `unmatched.csv` shows when you liked each song and its length, and marks anything over 15 minutes as a possible
   full set or mix, to compare with an album or playlist on Spotify.
+- Messages that name a file say which folder it is in.
 - A song on several rows is placed at the first like of all of them, or the latest with
   `--latest-like`. Before, the most recent row, or the row already paired, set the date.
 

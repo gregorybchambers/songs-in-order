@@ -3,6 +3,7 @@
 import csv
 import datetime as dt
 import json
+import re
 
 import pytest
 
@@ -145,7 +146,7 @@ def test_a_close_length_is_added_and_shown(tmp_path):
     f = Finder(Search(by_title=hits), tmp_path)
     plan, _ = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f, nearest=f.nearest)
     assert [s.spotify_id for s in plan.saves] == ["ok"]    # a vaguer mix name isn't enough when the length is off
-    assert "1 of them are longer or shorter" in summary(plan)
+    assert "1 of them are longer or shorter" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
     r = next(csv.DictReader(open(tmp_path / "additions.csv")))
     assert (r["length"], r["spotify_length"], r["seconds_off"]) == ("3:20", "3:40", "+20")
@@ -155,7 +156,7 @@ def test_a_close_length_is_added_and_shown(tmp_path):
 def test_long_sets_are_marked_with_their_length(tmp_path):
     src = [S(0, "Live at the Pier", dur=4210), S(1, "Song", dur=900), S(2, "Mystery", dur=0)]
     plan, _ = build_plan(src, [], find=lambda t: None)
-    assert "1 of them run over 15 minutes" in summary(plan)
+    assert "1 of them run over 15 minutes" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
     assert [(r["length"], r["note"]) for r in rows] == [
@@ -174,7 +175,7 @@ def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title
     plan, _ = build_plan([S(0, title, artist=artist)], [], find=f, nearest=f.nearest)
     assert plan.saves == []
     assert [(u["status"], u["spotify_id"]) for u in plan.unmatched] == [("SAME_REMIX_CHECK_ARTIST", "ok")]
-    assert "1 of them have the same title and named remix" in summary(plan)
+    assert "1 of them have the same title and named remix" in summary(plan, tmp_path)
 
 
 def test_a_row_with_only_the_remix_and_the_song(tmp_path):
@@ -226,7 +227,7 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     src = [S(0, "Song"), S(1, "Nowhere To Be Found")]
     plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
     assert plan.saves == []
-    assert "1 of them are on Spotify in another length" in summary(plan)
+    assert "1 of them are on Spotify in another length" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path / "w")
     rows = list(csv.DictReader(open(tmp_path / "w/unmatched.csv")))
     assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
@@ -356,10 +357,10 @@ def test_deleting_an_addition_row_skips_that_song(tmp_path):
     assert [s.spotify_id for s in reviewed_saves(plan, tmp_path)] == ["b"]
 
 
-def test_summary_points_to_add_missing_until_it_is_used():
+def test_summary_points_to_add_missing_until_it_is_used(tmp_path):
     src = [S(0, "Song", "Z1")]
-    assert "--add-missing" in summary(build_plan(src, [])[0])
-    text = summary(build_plan(src, [], find=lambda t: None)[0])
+    assert "--add-missing" in summary(build_plan(src, [])[0], tmp_path)
+    text = summary(build_plan(src, [], find=lambda t: None)[0], tmp_path)
     assert "--add-missing" not in text and "New likes: 0" in text
 
 
@@ -382,3 +383,10 @@ def test_demo_without_a_transfer(tmp_path, capsys):
     liked = json.loads((tmp_path / "fake_spotify.json").read_text())["liked"]
     assert [t["title"] for t in liked] == [r["title"] for r in export]
     assert "24 new to your Liked Songs" in capsys.readouterr().out
+
+
+def test_plan_output_gives_the_folder_with_every_file(tmp_path, capsys):
+    main(["plan", "--demo", "--add-missing", "--workdir", str(tmp_path)])
+    out = capsys.readouterr().out
+    names = re.findall(r"(\S*?)(?:additions|removals|unmatched|overrides|plan)\.csv", out)
+    assert len(names) >= 5 and set(names) == {f"{tmp_path}/"}
