@@ -87,6 +87,8 @@ This uses made-up songs and a pretend Spotify, so nothing real can change.
 **Result: PASS**
 ```
 
+It then warns you and asks whether to delete `snapshot.json`, the record of your likes from before the rebuild. In the demo, either answer is fine.
+
 To practice again, delete the `songs-in-order-demo` folder and go back to step 3. Use `songs-in-order plan --demo --add-missing` there to see it find songs a transfer missed.
 
 ## Step by step: your own library
@@ -112,7 +114,7 @@ Later: [undo a removal](docs/your-library.md#undo-a-removal), or [update or remo
 | `dates` | gets like dates from TIDAL | No |
 | `plan` | works out what to re-save and remove | No |
 | `apply` | makes the changes, and carries on where it stopped | **Yes** |
-| `verify` | compares Liked Songs with the plan | No |
+| `verify` | compares Liked Songs with the plan. When it passes, offers to delete your snapshot | No |
 
 Add `--demo` to `check`, `plan`, `apply` or `verify` to practice. More options are in [Fine-tune your plan](docs/fine-tune.md).
 

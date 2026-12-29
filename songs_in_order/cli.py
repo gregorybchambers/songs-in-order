@@ -127,9 +127,30 @@ def cmd_apply(args, workdir):
 
 def cmd_verify(args, workdir):
     plan = _load_plan(workdir)
-    ok, text = verify(plan, reviewed_removals(plan, workdir), _backend(args, workdir), workdir)
+    backend = _backend(args, workdir)
+    ok, text = verify(plan, reviewed_removals(plan, workdir), backend, workdir)
     print(text)
+    if ok and backend.writes:
+        _offer_snapshot_delete(workdir / "snapshot.json")
     return 0 if ok else 1
+
+
+def _offer_snapshot_delete(snap: pathlib.Path) -> None:
+    """Spotify's terms don't allow keeping its data indefinitely. Always asks: --yes doesn't cover this."""
+    if not snap.exists():
+        return
+    print(f"The rebuild is checked, so you no longer need {snap}. Spotify's terms say not to keep its data "
+          "indefinitely.\n"
+          "WARNING: deleting it can't be undone. You lose the only full list of your likes as they were before the "
+          "rebuild, with their original like dates, and verify can no longer check that untouched likes kept theirs.\n"
+          "Look through Liked Songs first. Nothing on Spotify changes, and your other files stay.")
+    if not sys.stdin.isatty():
+        print("Kept: there is no one to ask here. Run verify in a terminal to delete it.")
+    elif input('Type "yes" to delete it, or press Enter to keep it: ').strip().lower() == "yes":
+        snap.unlink()
+        print(f"Deleted {snap}.")
+    else:
+        print("Kept. Run verify again when you are ready to delete it.")
 
 
 def cmd_auth(args, workdir):
@@ -165,7 +186,7 @@ def main(argv=None) -> int:
                     help="with several exports: place a song that is in more than one at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
-    ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    ap.add_argument("--yes", action="store_true", help="with apply: skip the confirmation prompt")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
     if args.demo and args.dry_run:

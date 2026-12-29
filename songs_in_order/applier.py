@@ -82,12 +82,6 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
     state_path = workdir / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"late_likes": []}
     try:
-        snap = workdir / "snapshot.json"
-        if not snap.exists() and backend.writes:
-            liked = backend.liked()
-            snap.write_text(json.dumps([t.to_dict() for t in liked], indent=1), encoding="utf-8")
-            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap.name} (your undo list).")
-
         late = find_late_likes(backend, log, plan)
         planned = {s.spotify_id for s in plan.saves}
         known = {t["id"] for t in state["late_likes"]}
@@ -103,8 +97,19 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
                 print(f"{len(fresh)} song(s) were liked since the last run. They'll be moved above your rebuilt "
                       f"history at the end: {names}")
 
-        removed = log.done("remove")
+        removed, saved, moved = log.done("remove"), log.done("save"), log.done("late")
         todo = [s for s in removals if s.spotify_id not in removed]
+        to_save = [s for s in plan.saves if s.spotify_id not in saved]
+        to_move = [] if leave_late_likes else \
+            [t for t in reversed(state["late_likes"]) if t["id"] not in moved]   # oldest first
+
+        # Only when something will change: a finished rebuild must not bring back a snapshot the user deleted.
+        snap = workdir / "snapshot.json"
+        if (todo or to_save or to_move) and not snap.exists() and backend.writes:
+            liked = backend.liked()
+            snap.write_text(json.dumps([t.to_dict() for t in liked], indent=1), encoding="utf-8")
+            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap.name} (your undo list).")
+
         for k in range(0, len(todo), MAX_IDS):
             batch = todo[k:k + MAX_IDS]
             status = backend.remove([s.spotify_id for s in batch])
@@ -115,26 +120,21 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         if todo:
             print(f"Removed {len(todo)} extra copies.")
 
-        saved = log.done("save")
-        todo = [s for s in plan.saves if s.spotify_id not in saved]
-        print(f"Re-saves: {len(plan.saves) - len(todo)} done earlier, {len(todo)} to go.")
+        print(f"Re-saves: {len(plan.saves) - len(to_save)} done earlier, {len(to_save)} to go.")
         failed = 0
-        for n, s in enumerate(todo, 1):
+        for n, s in enumerate(to_save, 1):
             backend.pace()
             status = backend.save(s.spotify_id)
             log.add("save", s.spotify_id, status, s.title)
             failed += status != 200
-            if n % log_every == 0 or n == len(todo):
-                print(f"  saved {n}/{len(todo)}" + (f" ({failed} failed)" if failed else ""))
+            if n % log_every == 0 or n == len(to_save):
+                print(f"  saved {n}/{len(to_save)}" + (f" ({failed} failed)" if failed else ""))
 
-        if not leave_late_likes:
-            moved = log.done("late")
-            pending = [t for t in reversed(state["late_likes"]) if t["id"] not in moved]   # oldest first
-            for t in pending:
-                backend.pace()
-                log.add("late", t["id"], backend.save(t["id"]), t["title"])
-            if pending:
-                print(f"Moved {len(pending)} late like(s) back above the rebuilt history.")
+        for t in to_move:
+            backend.pace()
+            log.add("late", t["id"], backend.save(t["id"]), t["title"])
+        if to_move:
+            print(f"Moved {len(to_move)} late like(s) back above the rebuilt history.")
     except QuotaExceeded as e:
         left = len([s for s in plan.saves if s.spotify_id not in log.done("save")])
         when = "now (the demo fast-forwards the clock)" if backend.name.startswith("demo") else \

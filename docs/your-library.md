@@ -111,6 +111,10 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
 
 **You should see:** `Result: PASS`, and your songs in the order you liked them. If you unliked a song since, the report lists it as missing, which is fine.
 
+3. When the result is `PASS`, `verify` asks whether to delete `snapshot.json`, the list of your likes as they were before the rebuild. Look through Liked Songs first. Then type `yes` to delete it, or press Enter to keep it for now and run `verify` again later.
+
+**Deleting the snapshot can't be undone.** You lose the only full list of your earlier likes with their original dates, and `verify` can no longer check that untouched likes kept theirs. It is offered because [Spotify's terms](https://developer.spotify.com/terms) say not to store its data indefinitely. Nothing is deleted unless you type `yes`, and your other files stay.
+
 ## Undo a removal
 
 There is no undo command, but you can like a removed song again.
@@ -118,7 +122,7 @@ There is no undo command, but you can like a removed song again.
 1. Find the song in `songs-in-order-run/run_log.csv`, on a row that starts with `remove`, and copy its `spotify_id`.
 2. Open `https://open.spotify.com/track/` followed by that id, and like the song.
 
-**You should see:** the song at the top of Liked Songs, with today's date. `snapshot.json` lists every like as it was before your first `apply`.
+**You should see:** the song at the top of Liked Songs, with today's date. Until you delete it, `snapshot.json` lists every like as it was before the rebuild. Deleting it doesn't affect these steps.
 
 ## When a rebuild goes wrong
 
@@ -143,9 +147,8 @@ pip install -e .
 
 **To remove it:**
 
-1. Copy `songs-in-order-run/snapshot.json` somewhere safe if you want to keep the record of your old likes.
-2. Delete the `songs-in-order` folder. Your plans, logs and Spotify login are all inside it.
-3. Remove the app's access on your [Spotify apps page](https://www.spotify.com/account/apps/).
+1. Delete the `songs-in-order` folder. Your plans, logs, Spotify login and any snapshot are all inside it, so [check the result](#5-check-the-result) first.
+2. Remove the app's access on your [Spotify apps page](https://www.spotify.com/account/apps/).
 
 Your Liked Songs stay as they are.
 
@@ -159,7 +162,7 @@ These are in `songs-in-order-run/`.
 | `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
 | `unmatched.csv` | songs in your export that won't be saved, because no match was found |
-| `snapshot.json` | your likes before the first change. Keep it |
+| `snapshot.json` | your likes before the rebuild. Keep it until `verify` passes, then [delete it](#5-check-the-result) |
 | `run_log.csv` | everything done so far. It needs this to resume |
 | `lookups.jsonl` | what `--add-missing` found so far. It needs this to resume |
 | `verify_report.md` | the last check |

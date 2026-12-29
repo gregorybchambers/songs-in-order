@@ -12,6 +12,10 @@
   place in the order. Review them in `additions.csv`. A plan stopped by the daily limit
   carries on where it stopped. Tested offline only; not yet run against the real Spotify.
 
+- `verify` offers to delete `snapshot.json` once it passes, because Spotify's terms say not to store
+  its data indefinitely. It warns what is lost and asks every time, even with `--yes`; without a
+  terminal it keeps the file. `apply` takes a new snapshot only when it has something to change.
+
 ## 0.1.0 (2026-12-12)
 
 First public release. Unofficial and provided as is, without warranty; not affiliated with
