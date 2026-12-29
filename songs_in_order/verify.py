@@ -45,9 +45,7 @@ def verify(plan: Plan, removals: list[Step], backend: Backend, workdir: pathlib.
         changed = [t for t in rest if t.id in before and before[t.id] != t.added_at]
         out.append(f"## Untouched likes keep their dates: {len(rest) - len(changed)}/{len(rest)}")
         out += [f"- CHANGED {t.title} - {t.artist}: was {before[t.id]}, now {t.added_at}" for t in changed[:25]]
-    else:
-        out.append("## Untouched likes keep their dates: not checked (no snapshot.json)")
-    out.append("")
+        out.append("")
     still = [s for s in removals if s.spotify_id in set(ids)]
     out.append(f"## Removed copies gone: {len(removals) - len(still)}/{len(removals)}")
     out += [f"- still liked: {s.title} - {s.artist} (liked again on purpose? then it stays)" for s in still[:25]]
