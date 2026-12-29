@@ -29,11 +29,11 @@ class Search:
     def __init__(self, by_isrc=None, by_title=None, limit=99):
         self.by_isrc, self.by_title, self.limit, self.asked = by_isrc or {}, by_title or {}, limit, []
 
-    def search(self, isrc="", title="", artist=""):
+    def search(self, isrc="", title="", artist="", words=""):
         if len(self.asked) >= self.limit:
             raise QuotaExceeded(82800)
-        self.asked.append(isrc or (title, artist))
-        return self.by_isrc.get(isrc, []) if isrc else self.by_title.get(title, [])
+        self.asked.append(isrc or words or (title, artist))
+        return list(self.by_isrc.get(isrc, []) if isrc else self.by_title.get(words or title, []))
 
 
 def test_isrc_hit_needs_one_search(tmp_path):
@@ -51,7 +51,52 @@ def test_falls_back_to_title_and_artist(tmp_path):
 def test_search_title_keeps_the_mix_and_drops_the_video_artist(tmp_path):
     b = Search()
     Finder(b, tmp_path)(S(0, "Mira Vale - Don't Go (Club Remix) (Official Video)", artist="Mira Vale - Topic"))
-    assert b.asked == [("Don't Go Club Remix", "Mira Vale")]
+    assert b.asked == [("Don't Go Club Remix", "Mira Vale"), "Don't Go Club Remix Mira Vale"]
+
+
+def test_two_artists_in_one_field(tmp_path):
+    b = Search(by_title={"N.O.V.A. Mira Vale & Ada Quill": [T("ok", "N.O.V.A. (Brightest One)", artist="Mira Vale, Ada Quill")]})
+    assert Finder(b, tmp_path)(S(0, "N.O.V.A.", artist="Mira Vale & Ada Quill")).id == "ok"
+
+
+def test_title_and_artist_the_wrong_way_round(tmp_path):
+    b = Search(by_title={"MIRA VALE PAPER LANTERNS": [T("no", "Paper Lanterns", artist="Someone Else"), T("ok", "Paper Lanterns")]})
+    assert Finder(b, tmp_path)(S(0, "MIRA VALE", artist="PAPER LANTERNS")).id == "ok"
+
+
+def test_another_length_or_mix_is_suggested_not_added(tmp_path):
+    b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=188)]})
+    f = Finder(b, tmp_path / "w")
+    src = [S(0, "Song"), S(1, "Nowhere To Be Found")]
+    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    assert plan.saves == []
+    assert "1 of them are on Spotify in another length" in summary(plan)
+    write_plan_files(plan, tmp_path / "w")
+    rows = list(csv.DictReader(open(tmp_path / "w/unmatched.csv")))
+    assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
+        ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "3:08"), ("NOT_FOUND_ON_SPOTIFY", "", "", "")]
+    again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
+    assert again(src[0]) is None and again.nearest(src[0]).id == "near" and again.backend.asked == []
+    # unmatched.csv works as overrides.csv, rows without a suggestion included
+    plan, _ = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f, nearest=f.nearest)
+    assert [s.spotify_id for s in plan.saves] == ["near"] and [u["row"] for u in plan.unmatched] == [1]
+
+
+def test_a_suggestion_that_is_saved_anyway_is_not_offered():
+    src = [S(0, "Song", dur=240), S(1, "Song")]
+    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song") if t.row else None, nearest=lambda t: T("a", "Song"))
+    assert [s.spotify_id for s in plan.saves] == ["a"]
+    assert plan.unmatched == [{"row": 0, "title": "Song", "artist": "Mira Vale", "status": "COPY_USED_BY_REPEAT_ROW"}]
+
+
+def test_misses_of_the_narrower_search_are_searched_again(tmp_path):
+    keys = [["", "Song", "Mira Vale", "Low Tide", 200], ["", "Old", "Mira Vale", "Low Tide", 200]]
+    (tmp_path / "lookups.jsonl").write_text("\n".join(json.dumps(d) for d in (
+        {"key": keys[0], "found": None}, {"key": keys[1], "found": T("old", "Old").to_dict()})))
+    b = Search(by_title={"Song": [T("a", "Song")]})
+    f = Finder(b, tmp_path)
+    assert f(S(0, "Song")).id == "a" and f(S(1, "Old")).id == "old"
+    assert b.asked == [("Song", "Mira Vale")]
 
 
 def test_other_versions_and_other_artists_are_not_accepted(tmp_path):

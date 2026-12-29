@@ -10,7 +10,11 @@
 - `plan --add-missing`: no transfer to Spotify is needed first. Songs in the export that aren't
   in Liked Songs are looked up on Spotify (ISRC, then title and artist) and added in their
   place in the order. Review them in `additions.csv`. A plan stopped by the daily limit
-  carries on where it stopped. Tested offline only; not yet run against the real Spotify.
+  carries on where it stopped.
+- `--add-missing` finds more: two artists in one field (`A & B`), `ft.` credits outside brackets,
+  and title and artist swapped. When Spotify has only another length or mix, nothing is added:
+  `unmatched.csv` names it, and its rows can be used as `overrides.csv`. Songs an earlier
+  version didn't find are searched again.
 
 ## 0.1.0 (2026-12-12)
 

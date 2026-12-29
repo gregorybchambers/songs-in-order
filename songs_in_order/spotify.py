@@ -161,9 +161,9 @@ class SpotifyBackend:
                 return out
             offset += 50
 
-    def search(self, isrc: str = "", title: str = "", artist: str = "") -> list[LikedTrack]:
+    def search(self, isrc: str = "", title: str = "", artist: str = "", words: str = "") -> list[LikedTrack]:
         plain = lambda s: " ".join(s.replace('"', " ").replace(":", " ").split())[:100]   # no query syntax
-        q = f"isrc:{isrc}" if isrc else f"track:{plain(title)} artist:{plain(artist)}"
+        q = f"isrc:{isrc}" if isrc else plain(words) if words else f"track:{plain(title)} artist:{plain(artist)}"
         r = self._call("GET", "/search", params={"q": q, "type": "track", "limit": MAX_RESULTS})
         r.raise_for_status()
         items = (r.json().get("tracks") or {}).get("items", [])

@@ -93,12 +93,13 @@ def cmd_plan(args, workdir):
     liked = backend.liked()
     print(f"Liked Songs on {backend.name}: {len(liked)}\n")
     overrides = workdir / "overrides.csv"
-    find = None
+    find = nearest = None
     if args.add_missing:
         print("Looking up songs that aren't in Liked Songs yet. If this stops, run the same command to carry on.")
         find = Finder(backend, workdir)
+        nearest = find.nearest
     plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
-                         keep_before=args.keep_before or "", find=find)
+                         keep_before=args.keep_before or "", find=find, nearest=nearest)
     write_plan_files(plan, workdir)
     print(summary(plan))
     print(f"\nWrote {workdir}/plan.csv, removals.csv, additions.csv and unmatched.csv. Nothing on Spotify changed.\n"

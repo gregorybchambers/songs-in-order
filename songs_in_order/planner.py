@@ -14,6 +14,8 @@ keep_before (--keep-before): likes added before this date are never re-saved or 
 in either mode, so they keep their dates.
 find (--add-missing): looks up a source song that isn't liked yet. What it finds is saved in
 its place in the order, and listed in additions.csv for the user to review.
+nearest: what the lookup turned down for a song it didn't find. Only listed in unmatched.csv,
+whose rows can be used as overrides.csv.
 """
 from __future__ import annotations
 
@@ -29,6 +31,8 @@ from .model import LikedTrack, SourceTrack, iso, parse_iso
 
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
+NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
+NEAR_COLS = ["spotify_id", "on_spotify", "length", "spotify_length"]     # unmatched.csv, OTHER_FOUND rows only
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
 
@@ -104,7 +108,9 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path)
     index = {t.id: j for j, t in enumerate(liked)}
     with open(path, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            row, sid = int(r["source_row"]), r["spotify_id"].strip()
+            row, sid = int(r["source_row"]), (r["spotify_id"] or "").strip()
+            if not sid:                             # a row of unmatched.csv with nothing to suggest
+                continue
             if (r.get("keep_also") or "").strip().lower() in ("yes", "y", "1", "true"):
                 keep_also.add(sid)
                 continue
@@ -135,7 +141,7 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
         hit = find(t)
         if hit is None:
             if m.status(t.row) == NOT_LIKED:
-                status[t.row] = "NOT_FOUND_ON_SPOTIFY"
+                status[t.row] = NOT_FOUND
         elif hit.id in used:
             status[t.row] = REPEAT
         else:
@@ -148,9 +154,14 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
     return new, status
 
 
+def _mmss(seconds: int) -> str:
+    return f"{seconds // 60}:{seconds % 60:02d}" if seconds else ""
+
+
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
                overrides: pathlib.Path | None = None, keep_before: str = "",
-               find: Callable[[SourceTrack], LikedTrack | None] | None = None) -> tuple[Plan, MatchResult]:
+               find: Callable[[SourceTrack], LikedTrack | None] | None = None,
+               nearest: Callable[[SourceTrack], LikedTrack | None] | None = None) -> tuple[Plan, MatchResult]:
     m = match(source, liked)
     ov = apply_overrides(m, liked, overrides) if overrides else {"new": {}, "keep_also": set()}
     new, not_added = find_missing(source, liked, m, ov["new"], find) if find else ({}, {})
@@ -205,8 +216,18 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     for s in removals + saves:
         n += 1
         s.step = n
-    unmatched = [{"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row)}
-                 for t in source if t.row not in m.keeper and t.row not in ov["new"] and t.row not in new]
+    unmatched = []
+    for t in source:
+        if t.row in m.keeper or t.row in ov["new"] or t.row in new:
+            continue
+        u = {"row": t.row, "title": t.title, "artist": t.artist, "status": not_added.get(t.row) or m.status(t.row)}
+        near = nearest(t) if nearest and u["status"] == NOT_FOUND else None
+        if near and near.id in seen:
+            u["status"] = REPEAT                    # saved for another row already
+        elif near:
+            u.update(status=OTHER_FOUND, spotify_id=near.id, on_spotify=f"{near.title} - {near.artist}",
+                     length=_mmss(t.duration), spotify_length=_mmss(near.duration))
+        unmatched.append(u)
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
                 untouched=sum(1 for t in liked if t.id not in touched),
@@ -235,9 +256,9 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
             w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row])
     with open(workdir / "unmatched.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["source_row", "title", "artist", "status"])
+        w.writerow(["source_row", "title", "artist", "status", *NEAR_COLS])
         for u in plan.unmatched:
-            w.writerow([u["row"], u["title"], u["artist"], u["status"]])
+            w.writerow([u["row"], u["title"], u["artist"], u["status"], *(u.get(c, "") for c in NEAR_COLS)])
 
 
 def new_likes(saves: list[Step]) -> list[Step]:
@@ -265,6 +286,7 @@ def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
 
 def summary(plan: Plan) -> str:
     days = -(-(len(plan.saves) + len(plan.removals)) // SAVES_PER_DAY) if plan.saves or plan.removals else 0
+    near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
     reasons = {}
     for s in plan.removals:
         reasons[s.reason] = reasons.get(s.reason, 0) + 1
@@ -279,6 +301,8 @@ def summary(plan: Plan) -> str:
            "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"),
         f"Source songs without a match: {len(plan.unmatched)} (see unmatched.csv; "
         + ("" if plan.looked_up else "--add-missing looks for them on Spotify, or ") + "add overrides.csv rows to fix)",
+        *([f"  {near} of them are on Spotify in another length or mix only: pick the ones you want from unmatched.csv"]
+          if near else []),
         f"Untouched likes: {plan.untouched}",
         f"Estimated time: about {days} day(s) at roughly {SAVES_PER_DAY} calls a day (observed, not published)",
     ]

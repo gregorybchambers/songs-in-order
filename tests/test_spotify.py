@@ -73,3 +73,5 @@ def test_search_asks_by_isrc_or_by_title_and_artist(backend, monkeypatch):
     backend.search(title='Song: "Part 2"', artist="Mira Vale")
     assert asked[0] == ("GET", spotify.API + "/search", {"q": "isrc:ZZ1", "type": "track", "limit": 10})
     assert asked[1][2]["q"] == "track:Song Part 2 artist:Mira Vale"
+    backend.search(words="Song: Mira Vale & Ada Quill")
+    assert asked[2][2]["q"] == "Song Mira Vale & Ada Quill"

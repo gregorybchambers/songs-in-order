@@ -41,7 +41,7 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
    songs-in-order plan --source my_export.json --add-missing
    ```
 
-   This looks up every song you haven't liked on Spotify, one or two searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
+   This looks up every song you haven't liked on Spotify, up to three searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
 
    If you only want to put the songs already in Liked Songs in order:
 

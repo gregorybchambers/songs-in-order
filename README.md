@@ -13,7 +13,7 @@ It works from an export of your old likes, or [several exports combined](docs/fi
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates.
 
-**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild, and finding missing songs on the real Spotify, have not yet been run with it.
+**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild has not yet been run with it.
 
 ## Before you start
 

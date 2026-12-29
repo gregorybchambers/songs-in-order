@@ -24,8 +24,8 @@ class Backend(Protocol):
     def liked(self, stop_at: str | None = None) -> list[LikedTrack]:
         """Liked Songs, newest first. With stop_at, stop paging once that id is seen."""
 
-    def search(self, isrc: str = "", title: str = "", artist: str = "") -> list[LikedTrack]:
-        """Catalog tracks by ISRC, or by title and artist, best first. added_at is ""."""
+    def search(self, isrc: str = "", title: str = "", artist: str = "", words: str = "") -> list[LikedTrack]:
+        """Catalog tracks by ISRC, by title and artist, or by plain words, best first. added_at is ""."""
 
     def save(self, spotify_id: str) -> int:
         """Save one track (it moves to the top with the current time). Returns an HTTP-like status."""
