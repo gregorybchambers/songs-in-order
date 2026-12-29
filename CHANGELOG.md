@@ -12,9 +12,11 @@
   place in the order. Review them in `additions.csv`. A plan stopped by the daily limit
   carries on where it stopped.
 - `--add-missing` finds more: two artists in one field (`A & B`), `ft.` credits outside brackets,
-  and title and artist swapped. When Spotify has only another length or mix, nothing is added:
-  `unmatched.csv` names it, and its rows can be used as `overrides.csv`. Songs an earlier
-  version didn't find are searched again.
+  title and artist swapped, video-style titles (`Artist - Title` on another channel,
+  `| Official Video`), and numbers in words (`Two Percent` is `2%`). When Spotify has only
+  another length or mix, nothing is added: `unmatched.csv` names it, and its rows can be used
+  as `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an
+  earlier version didn't find are searched again.
 
 ## 0.1.0 (2026-12-12)
 

@@ -64,6 +64,54 @@ def test_title_and_artist_the_wrong_way_round(tmp_path):
     assert Finder(b, tmp_path)(S(0, "MIRA VALE", artist="PAPER LANTERNS")).id == "ok"
 
 
+@pytest.mark.parametrize("title, artist", [
+    ("Mira Vale - Song", "Some Label"),
+    ("Mira Vale — Song (Official Video)", "Some Label"),
+    ("Song | Official Video", "Mira Vale"),
+    ("Mira Vale - Song Official Music Video", "Mira Vale"),
+    ("Mira Vale - Song // A Film", "Some Label"),
+])
+def test_video_style_titles(tmp_path, title, artist):
+    class Catalog(Search):                                 # finds the song only when asked for just the song
+        def search(self, isrc="", title="", artist="", words=""):
+            return [T("ok", "Song")] if set(words.lower().split()) == {"song", "mira", "vale"} else []
+    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).id == "ok"
+
+
+@pytest.mark.parametrize("title, artist", [
+    ("Mira Vale - Song (Cover)", "Someone Else"),
+    ("Mira Vale - Song | Live at the Pier", "Mira Vale"),
+    ("Song Karaoke | Mira Vale", "Sing Along"),
+    ("Mira Vale - Song (Club Remix)", "Some Label"),
+])
+def test_a_cover_or_another_mix_is_never_read_as_the_song(tmp_path, title, artist):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("wrong", "Song")]
+    assert Finder(Everything(), tmp_path)(S(0, title, artist=artist)) is None
+
+
+def test_reasons_are_counted_without_names(tmp_path):
+    class Scripted(Search):
+        def search(self, isrc="", title="", artist="", words=""):
+            return {"Long": [T("a", "Long", dur=300)], "Mix": [T("b", "Mix (Live)")], "Other": [T("c", "Other", artist="X")],
+                    "Same": [T("d", "Different")], "Far": [T("e", "Different", artist="X")]}.get(title, [])
+    f = Finder(Scripted(), tmp_path)
+    src = [S(k, x) for k, x in enumerate(["Long", "Mix", "Other", "Same", "Far", "None"])] + [S(6, "夜", artist="誰か")]
+    assert [f(t) for t in src] == [None] * 7
+    text = f.why_not(src)
+    assert text.splitlines()[0] == "Why 7 looked-up songs weren't added:"
+    assert [line.split()[0] for line in text.splitlines()[1:]] == ["1"] * 7
+    assert "Mira" not in text and "Long" not in text
+    assert Finder(Search(), tmp_path).why_not(src) == text      # kept for the next run
+
+
+def test_a_number_in_words_finds_the_one_in_symbols(tmp_path):
+    b = Search(by_title={"2% THE GENTLE MACHINES": [T("ok", "2%", artist="The Gentle Machines")]})
+    assert Finder(b, tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+    assert len(b.asked) == 3
+
+
 def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=188)]})
     f = Finder(b, tmp_path / "w")
@@ -92,7 +140,7 @@ def test_a_suggestion_that_is_saved_anyway_is_not_offered():
 def test_misses_of_the_narrower_search_are_searched_again(tmp_path):
     keys = [["", "Song", "Mira Vale", "Low Tide", 200], ["", "Old", "Mira Vale", "Low Tide", 200]]
     (tmp_path / "lookups.jsonl").write_text("\n".join(json.dumps(d) for d in (
-        {"key": keys[0], "found": None}, {"key": keys[1], "found": T("old", "Old").to_dict()})))
+        {"key": keys[0], "found": None, "near": None}, {"key": keys[1], "found": T("old", "Old").to_dict()})))
     b = Search(by_title={"Song": [T("a", "Song")]})
     f = Finder(b, tmp_path)
     assert f(S(0, "Song")).id == "a" and f(S(1, "Old")).id == "old"

@@ -59,10 +59,19 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     return core.strip(), mix
 
 
+NUMBERS = {w: str(n) for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
+
+
+def digits(title: str) -> str:
+    """Numbers as symbols: "One Percent" -> "1%". Services don't agree on which to write."""
+    s = re.sub(r"\b(%s)\b" % "|".join(NUMBERS), lambda m: NUMBERS[m[0].lower()], title, flags=re.I)
+    return re.sub(r"(?<=\d)\s*per\s?cent\b", "%", s, flags=re.I)
+
+
 def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
     """Title core and mix words, normalized for comparing."""
     core, mix = _split_title(title, artists)
-    return norm(core), frozenset(map(norm, mix))
+    return norm(digits(core).replace("%", " percent ")), frozenset(map(norm, mix))
 
 
 CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"

@@ -102,6 +102,10 @@ def cmd_plan(args, workdir):
                          keep_before=args.keep_before or "", find=find, nearest=nearest)
     write_plan_files(plan, workdir)
     print(summary(plan))
+    left_out = {u["row"] for u in plan.unmatched}
+    why = find.why_not([t for t in source if t.row in left_out]) if find else ""
+    if why:
+        print("\n" + why)
     print(f"\nWrote {workdir}/plan.csv, removals.csv, additions.csv and unmatched.csv. Nothing on Spotify changed.\n"
           f"Review removals.csv: delete any row to keep that song."
           + (" Review additions.csv: delete any row to not add that song." if args.add_missing else "")

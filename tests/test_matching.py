@@ -17,6 +17,11 @@ def test_featured_artists_are_not_part_of_the_title_or_mix():
     assert title_parts("Song (Club Remix ft. Ada Quill) (Visualizer)") == ("song", frozenset({"club remix"}))
 
 
+def test_numbers_in_words_equal_numbers_in_symbols():
+    assert title_parts("ONE PERCENT") == title_parts("1%") == title_parts("One Per Cent")
+    assert title_parts("1%") != title_parts("One") and title_parts("Someone")[0] == "someone"
+
+
 def test_joined_artists_pair_but_other_artists_do_not():
     src = [SourceTrack(0, "Song", "Mira Vale & Ada Quill", duration=200)]
     assert match(src, [L("a", "Song", "", artist="Ada Quill")]).keeper == {0: 0}
