@@ -137,6 +137,7 @@ def cmd_verify(args, workdir):
     plan = _load_plan(workdir)
     ok, text = verify(plan, reviewed_removals(plan, workdir), _backend(args, workdir), workdir)
     print(text)
+    print(f"Report saved to {workdir / 'verify_report.md'}.")
     return 0 if ok else 1
 
 

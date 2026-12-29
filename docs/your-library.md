@@ -162,8 +162,8 @@ These are in `songs-in-order-run/`.
 | `plan.csv` | every planned change, in order. Editing it does nothing |
 | `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
-| `overrides.csv` | matches you chose yourself. You [create this one](fine-tune.md#match-a-song-by-hand), and `plan` never replaces it |
-| `kept.csv` | songs in your export that are left as they are, and why |
+| `overrides.csv` | matches you [chose by hand](fine-tune.md#match-a-song-by-hand), if you made this file |
+| `kept.csv` | songs in your export that were left as they are |
 | `unmatched.csv` | songs in your export that won't be saved, because no match was found |
 | `snapshot.json` | your likes before the first change. Keep it |
 | `run_log.csv` | everything done so far. It needs this to resume |

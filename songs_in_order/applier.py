@@ -86,7 +86,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         if not snap.exists() and backend.writes:
             liked = backend.liked()
             snap.write_text(json.dumps([t.to_dict() for t in liked], indent=1), encoding="utf-8")
-            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap.name} (your undo list).")
+            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap} (your undo list).")
 
         late = find_late_likes(backend, log, plan)
         planned = {s.spotify_id for s in plan.saves}

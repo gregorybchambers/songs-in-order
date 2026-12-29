@@ -56,4 +56,4 @@ def verify(plan: Plan, removals: list[Step], backend: Backend, workdir: pathlib.
     out += ["", f"**Result: {'PASS' if ok else 'CHECK THE ITEMS ABOVE'}**"]
     text = "\n".join(out) + "\n"
     (workdir / "verify_report.md").write_text(text, encoding="utf-8")
-    return ok, f"{text}\nReport saved to {workdir / 'verify_report.md'}."
+    return ok, text
