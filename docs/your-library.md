@@ -113,23 +113,32 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
 
 **You should see:** `Result: PASS`, and your songs in the order you liked them. If you unliked a song since, the report lists it as missing, which is fine.
 
-3. When the result is `PASS`, `verify` asks whether to delete `snapshot.json`, the list of your likes as they were before the rebuild. Look through Liked Songs first. Then type `yes` to delete it, or press Enter to keep it for now and run `verify` again later.
+## 6. Delete the files you no longer need
 
-**Deleting the snapshot can't be undone.** You lose the only full list of your earlier likes with their original dates, and `verify` can no longer check that untouched likes kept theirs. It is offered because [Spotify's terms](https://developer.spotify.com/terms) say not to store its data indefinitely. Nothing is deleted unless you type `yes`, and your other files stay.
+[Spotify's terms](https://developer.spotify.com/terms) say to delete its data once you no longer need it. When the result is `PASS` and every song is saved, `verify` offers to do that.
+
+**This can't be undone.** It deletes the undo record (`run_log.csv`), the list of your likes with their original dates (`snapshot.json`), and everything else in [Your files](#your-files) except `plan.csv`. That one stays, in case you [combine it with another export](fine-tune.md#combine-several-exports) later.
+
+1. Look through Liked Songs. If you want a removed song back, [undo the removal](#undo-a-removal) first.
+2. Copy anything you still want from `songs-in-order-run/unmatched.csv`, such as songs to look for by hand.
+3. Run `songs-in-order verify`, read the list of files, and type `yes`. Press Enter to keep them for now. Nothing is deleted unless you type `yes`.
+
+**You should see:** `Deleted`, and the number of files.
 
 ## Undo a removal
 
-There is no undo command, but you can like a removed song again.
+There is no undo command, but you can like a removed song again. Do this before you [delete the rebuild's files](#6-delete-the-files-you-no-longer-need).
 
 1. Find the song in `songs-in-order-run/run_log.csv`, on a row that starts with `remove`, and copy its `spotify_id`.
 2. Open `https://open.spotify.com/track/` followed by that id, and like the song.
 
-**You should see:** the song at the top of Liked Songs, with today's date. Until you delete it, `snapshot.json` lists every like as it was before the rebuild. Deleting it doesn't affect these steps.
+**You should see:** the song at the top of Liked Songs, with today's date. `snapshot.json` lists every like as it was before the rebuild.
 
 ## When a rebuild goes wrong
 
 - **`No plan in songs-in-order-run/. Run plan first.`**: run `plan`, from the same folder as before.
 - **`no transfer burst found`**: it could not tell when your transfer happened, so it proposes no removals. [Give it the date](fine-tune.md#remove-copies-from-one-transfer-only).
+- **`The rebuild in songs-in-order-run/ is finished and its files were deleted`**: there is nothing left to do. For a new rebuild, run `plan` with `--workdir` and a new folder name, so your old `plan.csv` stays.
 - **`actions failed`**: run `apply` again to retry them.
 - **`CHECK THE ITEMS ABOVE`**: `verify` found a difference and lists it above that line. Songs you unliked since are fine.
 - **You liked new songs between runs:** `apply` moves them back to the top at the end.
@@ -149,22 +158,24 @@ pip install -e .
 
 **To remove it:**
 
-1. Delete the `songs-in-order` folder. Your plans, logs, Spotify login and any snapshot are all inside it, so [check the result](#5-check-the-result) first.
+1. Delete the `songs-in-order` folder. Your plans, logs, Spotify login and the list of your old likes are all inside it, so [check the result](#5-check-the-result) first.
 2. Remove the app's access on your [Spotify apps page](https://www.spotify.com/account/apps/).
 
 Your Liked Songs stay as they are.
 
 ## Your files
 
-These are in `songs-in-order-run/`.
+These are in `songs-in-order-run/`. After `verify` passes, it offers to delete all of them except `plan.csv`.
 
 | File | What it's for |
 |---|---|
-| `plan.csv` | every planned change, in order. Editing it does nothing |
+| `plan.csv` | every planned change, in order. Editing it does nothing. Kept when you delete the rest |
 | `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
+| `overrides.csv` | matches you [chose by hand](fine-tune.md#match-a-song-by-hand), if you made this file |
+| `kept.csv` | songs in your export that were left as they are |
 | `unmatched.csv` | songs in your export that won't be saved, because no match was found |
-| `snapshot.json` | your likes before the rebuild. Keep it until `verify` passes, then [delete it](#5-check-the-result) |
+| `snapshot.json` | your likes before the rebuild, with their original dates |
 | `run_log.csv` | everything done so far. It needs this to resume |
 | `lookups.jsonl` | what `--add-missing` found so far. It needs this to resume |
 | `verify_report.md` | the last check |

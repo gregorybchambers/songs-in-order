@@ -11,6 +11,7 @@ import sys
 from . import __version__
 from .applier import EXIT_QUOTA, _resume_at, apply_plan
 from .backend import QuotaExceeded
+from .cleanup import finished, offer_cleanup
 from .combine import combine
 from .demo import demo_export, init_demo
 from .loader import describe, load_export
@@ -74,6 +75,9 @@ def _source(args, workdir: pathlib.Path):
 
 def _load_plan(workdir: pathlib.Path) -> Plan:
     p = workdir / "plan.json"
+    if not p.exists() and (workdir / "plan.csv").exists():
+        raise SystemExit(f"The rebuild in {workdir}/ is finished and its files were deleted, so there is nothing to "
+                         "apply or verify.")
     if not p.exists():
         raise SystemExit(f"No plan in {workdir}/. Run plan first.")
     plan = Plan.from_json(p.read_text(encoding="utf-8"))
@@ -135,9 +139,12 @@ def cmd_apply(args, workdir):
 
 def cmd_verify(args, workdir):
     plan = _load_plan(workdir)
-    ok, text = verify(plan, reviewed_removals(plan, workdir), _backend(args, workdir), workdir)
+    removals, backend = reviewed_removals(plan, workdir), _backend(args, workdir)
+    ok, text = verify(plan, removals, backend, workdir)
     print(text)
     print(f"Report saved to {workdir / 'verify_report.md'}.")
+    if ok and backend.writes and finished(plan, removals, workdir):
+        offer_cleanup(workdir)
     return 0 if ok else 1
 
 
@@ -174,7 +181,7 @@ def main(argv=None) -> int:
                     help="place a song you liked more than once, or in several exports, at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
     ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
-    ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    ap.add_argument("--yes", action="store_true", help="with apply: skip the confirmation prompt")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
     if args.demo and args.dry_run:

@@ -27,10 +27,9 @@
 - Messages that name a file say which folder it is in.
 - A song on several rows is placed at the first like of all of them, or the latest with
   `--latest-like`. Before, the most recent row, or the row already paired, set the date.
-
-- `verify` offers to delete `snapshot.json` once it passes, because Spotify's terms say not to store
-  its data indefinitely. It warns what is lost and asks every time, even with `--yes`; without a
-  terminal it keeps the file. `apply` takes a new snapshot only when it has something to change.
+- `verify` offers to delete a finished rebuild's files once it passes, because Spotify's terms say to
+  delete its data when it is no longer needed. It names every file, says what is lost, and asks every
+  time, even with `--yes`; without a terminal it keeps them. `plan.csv` stays, for a later combined rebuild.
 
 ## 0.1.0 (2026-12-12)
 
