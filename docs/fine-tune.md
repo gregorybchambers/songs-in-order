@@ -71,7 +71,7 @@ Soundiiz's TIDAL exports have no dates. This reads them with the community [tida
 2. Run `songs-in-order dates --source my_export.json` and approve the login link it shows.
 3. Run `plan` again.
 
-**You should see:** `Using like dates from dates.csv (date adapter).`
+**You should see:** `Using like dates from songs-in-order-run/dates.csv (date adapter).`
 
 If you export from TIDAL again, repeat step 2: the dates are tied to the file's rows.
 
