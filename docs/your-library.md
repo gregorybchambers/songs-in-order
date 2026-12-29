@@ -41,7 +41,7 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
    songs-in-order plan --source my_export.json --add-missing
    ```
 
-   This looks up every song you haven't liked on Spotify, usually one to four searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
+   This looks up every song you haven't liked on Spotify, usually one to six searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
 
    If you only want to put the songs already in Liked Songs in order:
 
@@ -51,7 +51,7 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
 
 2. Check the order. `First saves (oldest)` should name your oldest likes, and `Last saves (newest)` your latest. If they are the wrong way round, export again with the newest like first.
 3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. You can [match them by hand](fine-tune.md#match-a-song-by-hand).
-4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. **Delete the row of any song you don't want added**, and save the file.
+4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. A number under `seconds_off` means Spotify's version is that much longer (+) or shorter (-), so check those first. **Delete the row of any song you don't want added**, and save the file.
 5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
 Edit these two files last. Running `plan` again replaces them.

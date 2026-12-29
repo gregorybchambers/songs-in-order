@@ -4,8 +4,9 @@
 
 Search by ISRC first, then by title and artist, then by plain words for each way the row can
 be read (see readings). A result is accepted by the same rules that pair an export with Liked
-Songs, so a remix never stands in for the original. The nearest rejected result (same title
-and artist, another length or mix) is kept too, for the user to judge, and so is the reason
+Songs, so a remix never stands in for the original. Only the length may differ more, by up to
+CLOSE seconds, since a video often has an intro: additions.csv shows the difference. The nearest rejected result (same title
+and artist, another mix or a longer difference) is kept too, for the user to judge, and so is the reason
 nothing was accepted.
 Answers are kept in <workdir>/lookups.jsonl: a plan stopped by the daily limit or Ctrl-C
 carries on from the next song. Delete that file to search again from scratch.
@@ -31,6 +32,8 @@ REASONS = [LENGTH, MIX, ARTIST, TITLE, UNRELATED, NOTHING, UNREADABLE]
 TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(?:video|audio|visuali[sz]er)|"
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
+CLOSE = 25          # seconds; more than this is only suggested
+VERSION = 3         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
 
 
@@ -64,8 +67,8 @@ class Finder:
                     d = json.loads(line)
                 except ValueError:
                     continue                        # cut off while writing: that song is searched again
-                if not d["found"] and "why" not in d:
-                    continue                        # a miss from an earlier, narrower search: try again
+                if not d["found"] and d.get("v") != VERSION:
+                    continue
                 found, near = (LikedTrack.from_dict(x) if x else None for x in (d["found"], d.get("near")))
                 self.known[tuple(d["key"])] = found, near, d.get("why", "")
         self.searched = 0
@@ -80,7 +83,8 @@ class Finder:
             with open(self.path, "a", encoding="utf-8") as f:
                 # the leading newline ends a line that an interrupted run left unfinished
                 f.write("\n" + json.dumps({"key": key, "found": found.to_dict() if found else None,
-                                           "near": near.to_dict() if near else None, "why": why}) + "\n")
+                                           "near": near.to_dict() if near else None, "why": why,
+                                           "v": VERSION}) + "\n")
             self.known[key] = found, near, why
             self.searched += 1
             if self.searched % 50 == 0:
@@ -121,8 +125,26 @@ class Finder:
             hit = _best(r, seen)
             if hit:
                 return hit, None, ""
-        near = next(filter(None, (_nearest(r, seen) for r in ways)), None)
-        return None, near[0] if near else None, near[1] if near else _why(ways, seen)
+        if not NOT_THE_RECORDING.search(norm(t.title)):
+            for r in list(ways):
+                if not DASH.search(r.title):            # maybe "Artist Title": the channel only gets in the way
+                    words = search_terms(r.title, r.artist)[0]
+                    if frozenset(words.lower().split()) not in asked:
+                        asked.add(frozenset(words.lower().split()))
+                        seen += self.backend.search(words=words)
+                ways += _unseparated(r, seen)
+        nears = []
+        for r in ways:
+            hit = _best(r, seen)
+            if hit:
+                return hit, None, ""
+            nears += filter(None, [_nearest(r, seen)])
+        for r in ways:
+            close = _close(r, seen)
+            if close:
+                return close, None, ""
+        near, why = nears[0] if nears else (None, _why(ways, seen))
+        return None, near, why
 
 
 def _key(t: SourceTrack) -> tuple:
@@ -140,6 +162,28 @@ def _nearest(t: SourceTrack, results: list[LikedTrack]) -> tuple[LikedTrack, str
     pairs = match([t], results).pairs
     best = min(pairs, key=lambda p: (not p.mix_same, p.dur_diff, not results[p.liked].explicit), default=None)
     return (results[best.liked], LENGTH if best.mix_same else MIX) if best else None
+
+
+def _close(t: SourceTrack, results: list[LikedTrack]) -> LikedTrack | None:
+    """The same title, artist and mix, at most CLOSE seconds longer or shorter."""
+    mix = title_parts(t.title, artist_set(t.artist))[1]
+    same = [x for x in results if title_parts(x.title, artist_set(x.artist))[1] == mix]
+    near = _nearest(t, same)
+    return near[0] if near and abs(near[0].duration - t.duration) <= CLOSE else None
+
+
+def _unseparated(t: SourceTrack, results: list[LikedTrack]) -> list[SourceTrack]:
+    """Readings of "Artist Title" or "Title Artist", with nothing in between. Only an artist that Spotify
+    returned can tell where to cut, and the rest has to be the whole title of one of that artist's songs."""
+    whole, mix = title_parts(t.title)
+    out = []
+    for x in results:
+        song = title_parts(x.title, artist_set(x.artist))[0]
+        for name in artist_set(x.artist):
+            said = title_parts(name)[0]
+            if song and said and whole in (f"{said} {song}", f"{song} {said}"):
+                out.append(replace(t, title=" ".join([song, *(f"({m})" for m in sorted(mix))]), artist=name))
+    return out
 
 
 def _why(ways: list[SourceTrack], results: list[LikedTrack]) -> str:

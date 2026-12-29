@@ -109,11 +109,59 @@ def test_reasons_are_counted_without_names(tmp_path):
 def test_a_number_in_words_finds_the_one_in_symbols(tmp_path):
     b = Search(by_title={"2% THE GENTLE MACHINES": [T("ok", "2%", artist="The Gentle Machines")]})
     assert Finder(b, tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
-    assert len(b.asked) == 3
+
+
+def test_swapped_number_song_in_a_realistic_result(tmp_path):
+    band = "The Gentle Machines"                           # their other songs first, and the video runs longer
+    hits = [T("o1", "Static Bloom", artist=band), T("o2", "100%", artist="Someone Else"),
+            T("live", "2% - Live", artist=band), T("ok", "2%", artist=band, dur=184, explicit=True)]
+    f = Finder(Search(by_title={"2% THE GENTLE MACHINES": hits}), tmp_path)
+    assert f(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+
+
+@pytest.mark.parametrize("title, artist", [
+    ("Mira Vale Paper Lanterns", "Some Label"), ("Paper Lanterns Mira Vale (Official Video)", "Some Label"),
+    ("Mira Vale Paper Lanterns", "Mira Vale"), ("MIRA VALE PAPER LANTERNS | Official Video", "Some Label")])
+def test_no_separator_between_artist_and_title(tmp_path, title, artist):
+    class Catalog(Search):                                 # one unknown word and the search finds nothing
+        def search(self, isrc="", title="", artist="", words=""):
+            return [T("no", "Lanterns"), T("ok", "Paper Lanterns")] if set(words.lower().split()) == {
+                "mira", "vale", "paper", "lanterns"} else []
+    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).id == "ok"
+
+
+def test_no_separator_needs_the_whole_title_and_the_same_mix(tmp_path):
+    class Catalog(Search):
+        def search(self, **k):
+            return [T("short", "Paper"), T("mix", "Paper Lanterns (Club Remix)"), T("cover", "Paper Lanterns", artist="Vale")]
+    f = Finder(Catalog(), tmp_path)
+    assert f(S(0, "Mira Vale Paper Lanterns", artist="Some Label")) is None
+    assert f(S(1, "Mira Vale Paper Lanterns (Karaoke)", artist="Some Label")) is None
+
+
+def test_a_close_length_is_added_and_shown(tmp_path):
+    hits = {"Song": [T("mix", "Song (Live)"), T("far", "Song", dur=240), T("ok", "Song", dur=220)],
+            "Two (Club Remix)": [], "Two Club Remix": [T("vague", "Two (Remix)", dur=215)]}
+    f = Finder(Search(by_title=hits), tmp_path)
+    plan, _ = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f, nearest=f.nearest)
+    assert [s.spotify_id for s in plan.saves] == ["ok"]    # a vaguer mix name isn't enough when the length is off
+    assert "1 of them are longer or shorter" in summary(plan)
+    write_plan_files(plan, tmp_path)
+    r = next(csv.DictReader(open(tmp_path / "additions.csv")))
+    assert (r["length"], r["spotify_length"], r["seconds_off"]) == ("3:20", "3:40", "+20")
+    assert [s.spotify_id for s in reviewed_saves(plan, tmp_path)] == ["ok"]
+
+
+def test_overrides_for_rows_that_moved_are_refused(tmp_path):
+    p = tmp_path / "overrides.csv"
+    p.write_text("source_row,title,spotify_id\n0,Song,a\n")
+    assert [s.spotify_id for s in build_plan([S(0, "Song")], [], overrides=p)[0].saves] == ["a"]
+    with pytest.raises(SystemExit, match="no longer"):
+        build_plan([S(0, "Another"), S(1, "Song")], [], overrides=p)
 
 
 def test_another_length_or_mix_is_suggested_not_added(tmp_path):
-    b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=188)]})
+    b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=170)]})
     f = Finder(b, tmp_path / "w")
     src = [S(0, "Song"), S(1, "Nowhere To Be Found")]
     plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
@@ -122,7 +170,7 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     write_plan_files(plan, tmp_path / "w")
     rows = list(csv.DictReader(open(tmp_path / "w/unmatched.csv")))
     assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
-        ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "3:08"), ("NOT_FOUND_ON_SPOTIFY", "", "", "")]
+        ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "2:50"), ("NOT_FOUND_ON_SPOTIFY", "", "", "")]
     again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
     assert again(src[0]) is None and again.nearest(src[0]).id == "near" and again.backend.asked == []
     # unmatched.csv works as overrides.csv, rows without a suggestion included

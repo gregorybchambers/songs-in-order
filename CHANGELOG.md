@@ -13,9 +13,10 @@
   carries on where it stopped.
 - `--add-missing` finds more: two artists in one field (`A & B`), `ft.` credits outside brackets,
   title and artist swapped, video-style titles (`Artist - Title` on another channel,
-  `| Official Video`), and numbers in words (`Two Percent` is `2%`). When Spotify has only
-  another length or mix, nothing is added: `unmatched.csv` names it, and its rows can be used
-  as `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an
+  `| Official Video`), numbers in words (`Two Percent` is `2%`), and no separator between
+  artist and title. A song that differs only in length, by up to 25 seconds, is added, and
+  `additions.csv` shows the difference. With a bigger difference or another mix, nothing is
+  added: `unmatched.csv` names it, and its rows can be used as `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an
   earlier version didn't find are searched again.
 - A song on several rows is placed at the first like of all of them, or the latest with
   `--latest-like`. Before, the most recent row, or the row already paired, set the date.

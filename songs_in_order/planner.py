@@ -47,6 +47,9 @@ class Step:
     real_date: str = ""    # the date this song was really liked (when known)
     reason: str = ""
     in_export: str = ""    # new likes only: the song as the export names it
+    length: str = ""       # new likes only, as are the next two: m:ss in the export
+    spotify_length: str = ""
+    seconds_off: str = ""  # "+18" when Spotify's is longer; "" within the usual tolerance
 
 
 @dataclass
@@ -99,10 +102,12 @@ def detect_transfer_start(liked: list[LikedTrack], m: MatchResult) -> str:
     return ""
 
 
-def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path) -> dict:
+def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path, source: list[SourceTrack]) -> dict:
     """overrides.csv: source_row,spotify_id[,keep_also]. Sets the keeper for a row (the id may be
-    a song not liked yet). keep_also=yes keeps that like as a second copy (never removed)."""
+    a song not liked yet). keep_also=yes keeps that like as a second copy (never removed).
+    A title column, as in a copy of unmatched.csv, is checked against the row it is for."""
     extra_keepers, keep_also = {}, set()
+    titles = {t.row: t.title for t in source}
     if not path.exists():
         return {"new": extra_keepers, "keep_also": keep_also}
     index = {t.id: j for j, t in enumerate(liked)}
@@ -111,6 +116,9 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path)
             row, sid = int(r["source_row"]), (r["spotify_id"] or "").strip()
             if not sid:                             # a row of unmatched.csv with nothing to suggest
                 continue
+            if r.get("title") and r["title"] != titles.get(row):
+                raise SystemExit(f"{path}: row {row} is no longer \"{r['title']}\". The rows have moved since this file "
+                                 "was made. Take the new source_row from unmatched.csv, or delete the line.")
             if (r.get("keep_also") or "").strip().lower() in ("yes", "y", "1", "true"):
                 keep_also.add(sid)
                 continue
@@ -186,7 +194,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
                nearest: Callable[[SourceTrack], LikedTrack | None] | None = None,
                latest: bool = False) -> tuple[Plan, MatchResult]:
     m = match(source, liked)
-    ov = apply_overrides(m, liked, overrides) if overrides else {"new": {}, "keep_also": set()}
+    ov = apply_overrides(m, liked, overrides, source) if overrides else {"new": {}, "keep_also": set()}
     new, not_added, repeats = find_missing(source, liked, m, ov["new"], find) if find else ({}, {}, {})
     dated = any(t.added for t in source)
     if dated:
@@ -202,6 +210,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     items = []   # (sort key, Step)
     for t in source:
         reason = in_export = ""
+        lengths = ()
         if t.row in m.keeper:
             lk = liked[m.keeper[t.row]]
             sid, title, artist = lk.id, lk.title, lk.artist
@@ -212,12 +221,14 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
         elif t.row in new:
             sid, title, artist = new[t.row].id, new[t.row].title, new[t.row].artist
             reason, in_export = NEW_LIKE, f"{t.title} - {t.artist}"
+            off = new[t.row].duration - t.duration if new[t.row].duration and t.duration else 0
+            lengths = _mmss(t.duration), _mmss(new[t.row].duration), f"{off:+d}" if abs(off) > 3 else ""
         else:
             continue
         date = iso(dates[sid]) if dated else ""
         key = (date, 0, -t.row)
         items.append((key, Step(0, "save", sid, title, artist, str(t.row),
-                                date, reason, in_export)))
+                                date, reason, in_export, *lengths)))
     if dated:
         for j, lk in enumerate(liked):     # liked is newest first: -j keeps same-second order
             if m.role[j] == ONLY and lk.added_at >= cutoff:
@@ -277,9 +288,9 @@ def write_plan_files(plan: Plan, workdir: pathlib.Path) -> None:
             w.writerow([s.spotify_id, s.title, s.artist, s.real_date, s.reason, s.source_row])
     with open(workdir / "additions.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["spotify_id", "title", "artist", "in_export", "source_row"])
+        w.writerow(["spotify_id", "title", "artist", "in_export", "source_row", "length", "spotify_length", "seconds_off"])
         for s in new_likes(plan.saves):
-            w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row])
+            w.writerow([s.spotify_id, s.title, s.artist, s.in_export, s.source_row, s.length, s.spotify_length, s.seconds_off])
     with open(workdir / "unmatched.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["source_row", "title", "artist", "status", *NEAR_COLS])
@@ -312,6 +323,7 @@ def reviewed_saves(plan: Plan, workdir: pathlib.Path) -> list[Step]:
 
 def summary(plan: Plan) -> str:
     days = -(-(len(plan.saves) + len(plan.removals)) // SAVES_PER_DAY) if plan.saves or plan.removals else 0
+    off = sum(bool(s.seconds_off) for s in plan.saves)
     near = sum(u["status"] == OTHER_FOUND for u in plan.unmatched)
     reasons = {}
     for s in plan.removals:
@@ -322,6 +334,7 @@ def summary(plan: Plan) -> str:
         f"Re-saves: {len(plan.saves) - len(new_likes(plan.saves))} (each gets today's date; order is what's preserved)",
         *([f"New likes: {len(new_likes(plan.saves))} (found on Spotify, not liked yet; see additions.csv)"]
           if plan.looked_up else []),
+        *([f"  {off} of them are longer or shorter on Spotify: check seconds_off in additions.csv"] if off else []),
         f"Removals proposed: {len(plan.removals)}" + (" (" + ", ".join(f"{v} {k}" for k, v in reasons.items()) + ")" if reasons else "")
         + (f"; transfer detected from {plan.since[:16].replace('T', ' ')} UTC" if plan.since else
            "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"),
