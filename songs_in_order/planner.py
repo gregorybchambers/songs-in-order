@@ -14,7 +14,7 @@ keep_before (--keep-before): likes added before this date are never re-saved or 
 in either mode, so they keep their dates.
 find (--add-missing): looks up a source song that isn't liked yet. What it finds is saved in
 its place in the order, and listed in additions.csv for the user to review.
-nearest: what the lookup turned down for a song it didn't find, and why. It is listed in unmatched.csv,
+For a song it doesn't find, it can name the nearest one it turned down. That is listed in unmatched.csv,
 whose rows can be used as overrides.csv. A saved song in another length also takes that row's like date.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
-from .lookup import LENGTH, REMIX
+from .lookup import LENGTH, REMIX, SIMILAR, Answer
 from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, SAME_LENGTH, MatchResult, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
 
@@ -37,13 +37,14 @@ NEW_LIKE = "not liked yet"
 BY_HAND = "chosen in overrides.csv"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
 CHECK_ARTIST = "SAME_REMIX_CHECK_ARTIST"      # nothing in the export confirms who it is by
+CHECK_TITLE = "SIMILAR_TITLE_CHECK_IT"
 UNMATCHED_COLS = ["source_row", "title", "artist", "status", "liked_at", "spotify_id", "on_spotify", "length",
-                  "spotify_length", "note"]
+                  "spotify_length", "similarity", "note"]
 LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
 KEPT_COLS = ["source_row", "title", "artist", "liked_at", "spotify_id", "on_spotify", "liked_on_spotify", "reason"]
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
 
-Nearest = Callable[[SourceTrack], "tuple[LikedTrack | None, str]"]     # the track, and why it was turned down
+Find = Callable[[SourceTrack], Answer]
 
 
 @dataclass
@@ -149,22 +150,22 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path,
 
 
 def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResult, overridden: dict,
-                 find: Callable[[SourceTrack], LikedTrack | None]) -> tuple[dict, dict, dict]:
-    """Look up source songs that have no keeper. Returns ({row: track to add}, {row: status when none},
-    {row: id of the track, for a song that another row already has}).
+                 find: Find) -> tuple[dict, dict, dict]:
+    """Look up source songs that have no keeper. Returns ({row: track to add},
+    {row: id of the track, for a song that another row already has}, {row: Answer, when nothing was found}).
     A find that is liked after all (matching didn't see it) becomes that row's keeper instead."""
     index = {t.id: j for j, t in enumerate(liked)}
     used = {liked[j].id for j in m.keeper.values()} | set(overridden.values())
-    new, status, repeats = {}, {}, {}
+    new, repeats, misses = {}, {}, {}
     for t in source:
         if t.row in m.keeper or t.row in overridden or m.status(t.row) == REPEAT:
             continue
-        hit = find(t)
+        answer = find(t)
+        hit = answer.found
         if hit is None:
-            if m.status(t.row) == NOT_LIKED:
-                status[t.row] = NOT_FOUND
+            misses[t.row] = answer
         elif hit.id in used:
-            status[t.row], repeats[t.row] = REPEAT, hit.id
+            repeats[t.row] = hit.id
         else:
             used.add(hit.id)
             if hit.id in index:
@@ -172,11 +173,11 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
                 m.role[index[hit.id]] = KEEP
             else:
                 new[t.row] = hit
-    return new, status, repeats
+    return new, repeats, misses
 
 
 def like_dates(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResult, row_ids: dict, repeats: dict,
-               nearest: Nearest, latest: bool) -> dict:
+               misses: dict, latest: bool) -> dict:
     """{track id: its like date}: the first (or latest) of all the rows that stand for that track. Those are
     the row it is saved for, repeats of it, and videos of it in another length. Another mix doesn't count."""
     saved, dates = set(row_ids.values()), {}
@@ -188,9 +189,9 @@ def like_dates(source: list[SourceTrack], liked: list[LikedTrack], m: MatchResul
         sid = row_ids.get(t.row) or repeats.get(t.row)
         if not sid and not t.spotify_id:            # a row that names another Spotify id is a separate release
             sid = good.get(t.row)
-            near, why = nearest(t)
-            if not sid and why == LENGTH and near.id in saved:
-                sid = near.id
+            miss = misses.get(t.row)
+            if not sid and miss and miss.why == LENGTH and miss.near.id in saved:
+                sid = miss.near.id
         if sid:
             dates.setdefault(sid, []).append(t.added)
     return {sid: (max if latest else min)(d) for sid, d in dates.items()}
@@ -208,27 +209,28 @@ def _export_row(t: SourceTrack, really_dated: set) -> dict:
             "liked_at": iso(t.added) if t.row in really_dated else ""}
 
 
-def _unmatched_row(t: SourceTrack, status: str, saved: set, nearest: Nearest, really_dated: set) -> dict:
+def _unmatched_row(t: SourceTrack, status: str, saved: set, miss: Answer | None, really_dated: set) -> dict:
+    """status is NOT_LIKED or another reason of matching's; miss is the answer when the song was looked up."""
+    if miss and status == NOT_LIKED:
+        status = NOT_FOUND
     row = {**_export_row(t, really_dated), "status": status, "length": _clock(t.duration),
            "note": SET_NOTE if t.duration > LONG_SET else ""}
-    near, why = nearest(t)
-    if status != NOT_FOUND or not near:
+    if status != NOT_FOUND or not miss.near:
         return row
-    if near.id in saved and why != REMIX:
+    near = miss.near
+    found = {REMIX: CHECK_ARTIST, SIMILAR: CHECK_TITLE}.get(miss.why, OTHER_FOUND)
+    if near.id in saved and found == OTHER_FOUND:
         return {**row, "status": REPEAT}            # saved for another row already
-    return {**row, "status": CHECK_ARTIST if why == REMIX else OTHER_FOUND, "spotify_id": near.id,
-            "on_spotify": f"{near.title} - {near.artist}", "spotify_length": _clock(near.duration)}
+    return {**row, "status": found, "spotify_id": near.id, "on_spotify": f"{near.title} - {near.artist}",
+            "spotify_length": _clock(near.duration), "similarity": f"{miss.score}%" if miss.score else ""}
 
 
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
                overrides: pathlib.Path | None = None, keep_before: str = "",
-               find: Callable[[SourceTrack], LikedTrack | None] | None = None,
-               nearest: Nearest | None = None,
-               latest: bool = False) -> tuple[Plan, MatchResult]:
-    nearest = nearest or (lambda t: (None, ""))
+               find: Find | None = None, latest: bool = False) -> tuple[Plan, MatchResult]:
     m = match(source, liked)
     ov = apply_overrides(m, liked, overrides, source) if overrides else {"new": {}, "keep_also": set()}
-    new, not_added, repeats = find_missing(source, liked, m, ov["new"], find) if find else ({}, {}, {})
+    new, repeats, misses = find_missing(source, liked, m, ov["new"], find) if find else ({}, {}, {})
     dated = any(t.added for t in source)
     really_dated = {t.row for t in source if t.added}
     if dated:
@@ -239,7 +241,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
         cutoff = max(cutoff, keep_before)
     since = since or detect_transfer_start(liked, m)
     row_ids = {**{r: liked[j].id for r, j in m.keeper.items()}, **ov["new"], **{r: x.id for r, x in new.items()}}
-    dates = like_dates(source, liked, m, row_ids, repeats, nearest, latest) if dated else {}
+    dates = like_dates(source, liked, m, row_ids, repeats, misses, latest) if dated else {}
 
     kept = []
     leave = lambda t, sid, name, at, why: kept.append({
@@ -294,7 +296,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     for s in removals + saves:
         n += 1
         s.step = n
-    unmatched = [_unmatched_row(t, not_added.get(t.row) or m.status(t.row), seen, nearest, really_dated)
+    unmatched = [_unmatched_row(t, REPEAT if t.row in repeats else m.status(t.row), seen, misses.get(t.row), really_dated)
                  for t in source if t.row not in row_ids]
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
@@ -398,6 +400,9 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     if status[CHECK_ARTIST]:
         lines.append(f"  {status[CHECK_ARTIST]} of them have the same title and named remix on Spotify: "
                      f"check the artist in {unmatched}")
+    if status[CHECK_TITLE]:
+        lines.append(f"  {status[CHECK_TITLE]} of them have a similar title by the same artist on Spotify: "
+                     f"check the title in {unmatched}")
     sets = sum(bool(u["note"]) for u in plan.unmatched)
     if sets:
         lines.append(f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in {unmatched}")

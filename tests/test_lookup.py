@@ -10,7 +10,7 @@ import pytest
 from songs_in_order.applier import EXIT_QUOTA
 from songs_in_order.backend import QuotaExceeded
 from songs_in_order.cli import main
-from songs_in_order.lookup import LENGTH, MIX, Finder
+from songs_in_order.lookup import LENGTH, MIX, Answer, Finder
 from songs_in_order.model import LikedTrack, SourceTrack
 from songs_in_order.planner import build_plan, reviewed_saves, summary, write_plan_files
 
@@ -37,15 +37,23 @@ class Search:
         return list(self.by_isrc.get(isrc, []) if isrc else self.by_title.get(words or title, []))
 
 
+def finds(found, near=lambda t: None, why=""):
+    """A lookup that answers from these functions of the row."""
+    def find(t):
+        hit = found(t)
+        return Answer(hit) if hit else Answer(None, near(t), why)
+    return find
+
+
 def test_isrc_hit_needs_one_search(tmp_path):
     b = Search(by_isrc={"Z1": [T("a", "Song", "Z1")]})
-    assert Finder(b, tmp_path)(S(0, "Song", "Z1")).id == "a"
+    assert Finder(b, tmp_path)(S(0, "Song", "Z1")).found.id == "a"
     assert b.asked == ["Z1"]
 
 
 def test_falls_back_to_title_and_artist(tmp_path):
     b = Search(by_title={"Song": [T("live", "Song (Live)", "Z8"), T("long", "Song", "Z7", dur=260), T("ok", "Song", "Z9")]})
-    assert Finder(b, tmp_path)(S(0, "Song (Remastered 2011)", "Z1", artist="Mira Vale, Ada Quill")).id == "ok"
+    assert Finder(b, tmp_path)(S(0, "Song (Remastered 2011)", "Z1", artist="Mira Vale, Ada Quill")).found.id == "ok"
     assert b.asked == ["Z1", ("Song", "Mira Vale")]
 
 
@@ -58,12 +66,12 @@ def test_search_title_keeps_the_mix_and_drops_the_video_artist(tmp_path):
 
 def test_two_artists_in_one_field(tmp_path):
     b = Search(by_title={"N.O.V.A. Mira Vale & Ada Quill": [T("ok", "N.O.V.A. (Brightest One)", artist="Mira Vale, Ada Quill")]})
-    assert Finder(b, tmp_path)(S(0, "N.O.V.A.", artist="Mira Vale & Ada Quill")).id == "ok"
+    assert Finder(b, tmp_path)(S(0, "N.O.V.A.", artist="Mira Vale & Ada Quill")).found.id == "ok"
 
 
 def test_title_and_artist_the_wrong_way_round(tmp_path):
     b = Search(by_title={"MIRA VALE PAPER LANTERNS": [T("no", "Paper Lanterns", artist="Someone Else"), T("ok", "Paper Lanterns")]})
-    assert Finder(b, tmp_path)(S(0, "MIRA VALE", artist="PAPER LANTERNS")).id == "ok"
+    assert Finder(b, tmp_path)(S(0, "MIRA VALE", artist="PAPER LANTERNS")).found.id == "ok"
 
 
 @pytest.mark.parametrize("title, artist", [
@@ -77,7 +85,7 @@ def test_video_style_titles(tmp_path, title, artist):
     class Catalog(Search):                                 # finds the song only when asked for just the song
         def search(self, isrc="", title="", artist="", words=""):
             return [T("ok", "Song")] if set(words.lower().split()) == {"song", "mira", "vale"} else []
-    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).id == "ok"
+    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).found.id == "ok"
 
 
 @pytest.mark.parametrize("title, artist", [
@@ -90,27 +98,12 @@ def test_a_cover_or_another_mix_is_never_read_as_the_song(tmp_path, title, artis
     class Everything(Search):
         def search(self, **k):
             return [T("wrong", "Song")]
-    assert Finder(Everything(), tmp_path)(S(0, title, artist=artist)) is None
-
-
-def test_reasons_are_counted_without_names(tmp_path):
-    class Scripted(Search):
-        def search(self, isrc="", title="", artist="", words=""):
-            return {"Long": [T("a", "Long", dur=300)], "Mix": [T("b", "Mix (Live)")], "Other": [T("c", "Other", artist="X")],
-                    "Same": [T("d", "Different")], "Far": [T("e", "Different", artist="X")]}.get(title, [])
-    f = Finder(Scripted(), tmp_path)
-    src = [S(k, x) for k, x in enumerate(["Long", "Mix", "Other", "Same", "Far", "None"])] + [S(6, "夜", artist="誰か")]
-    assert [f(t) for t in src] == [None] * 7
-    text = f.why_not(src)
-    assert text.splitlines()[0] == "Why 7 looked-up songs weren't added:"
-    assert [line.split()[0] for line in text.splitlines()[1:]] == ["1"] * 7
-    assert "Mira" not in text and "Long" not in text
-    assert Finder(Search(), tmp_path).why_not(src) == text      # kept for the next run
+    assert Finder(Everything(), tmp_path)(S(0, title, artist=artist)).found is None
 
 
 def test_a_number_in_words_finds_the_one_in_symbols(tmp_path):
     b = Search(by_title={"2% THE GENTLE MACHINES": [T("ok", "2%", artist="The Gentle Machines")]})
-    assert Finder(b, tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+    assert Finder(b, tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).found.id == "ok"
 
 
 def test_swapped_number_song_in_a_realistic_result(tmp_path):
@@ -118,7 +111,7 @@ def test_swapped_number_song_in_a_realistic_result(tmp_path):
     hits = [T("o1", "Static Bloom", artist=band), T("o2", "100%", artist="Someone Else"),
             T("live", "2% - Live", artist=band), T("ok", "2%", artist=band, dur=184, explicit=True)]
     f = Finder(Search(by_title={"2% THE GENTLE MACHINES": hits}), tmp_path)
-    assert f(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+    assert f(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).found.id == "ok"
 
 
 @pytest.mark.parametrize("title, artist", [
@@ -129,7 +122,7 @@ def test_no_separator_between_artist_and_title(tmp_path, title, artist):
         def search(self, isrc="", title="", artist="", words=""):
             return [T("no", "Lanterns"), T("ok", "Paper Lanterns")] if set(words.lower().split()) == {
                 "mira", "vale", "paper", "lanterns"} else []
-    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).id == "ok"
+    assert Finder(Catalog(), tmp_path)(S(0, title, artist=artist)).found.id == "ok"
 
 
 def test_no_separator_needs_the_whole_title_and_the_same_mix(tmp_path):
@@ -137,15 +130,15 @@ def test_no_separator_needs_the_whole_title_and_the_same_mix(tmp_path):
         def search(self, **k):
             return [T("short", "Paper"), T("mix", "Paper Lanterns (Club Remix)"), T("cover", "Paper Lanterns", artist="Vale")]
     f = Finder(Catalog(), tmp_path)
-    assert f(S(0, "Mira Vale Paper Lanterns", artist="Some Label")) is None
-    assert f(S(1, "Mira Vale Paper Lanterns (Karaoke)", artist="Some Label")) is None
+    assert f(S(0, "Mira Vale Paper Lanterns", artist="Some Label")).found is None
+    assert f(S(1, "Mira Vale Paper Lanterns (Karaoke)", artist="Some Label")).found is None
 
 
 def test_a_close_length_is_added_and_shown(tmp_path):
     hits = {"Song": [T("mix", "Song (Live)"), T("far", "Song", dur=240), T("ok", "Song", dur=220)],
             "Two (Club Remix)": [], "Two Club Remix": [T("vague", "Two (Remix)", dur=215)]}
     f = Finder(Search(by_title=hits), tmp_path)
-    plan, _ = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f, nearest=f.nearest)
+    plan, _ = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f)
     assert [s.spotify_id for s in plan.saves] == ["ok"]    # a vaguer mix name isn't enough when the length is off
     assert "1 of them are longer or shorter" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
@@ -156,7 +149,7 @@ def test_a_close_length_is_added_and_shown(tmp_path):
 
 def test_long_sets_are_marked_with_their_length(tmp_path):
     src = [S(0, "Live at the Pier", dur=4210), S(1, "Song", dur=900), S(2, "Mystery", dur=0)]
-    plan, _ = build_plan(src, [], find=lambda t: None)
+    plan, _ = build_plan(src, [], find=finds(lambda t: None))
     assert "1 of them run over 15 minutes" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
@@ -173,7 +166,7 @@ def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title
             return [T("no", "Song"), T("other", "Song (Pell Remix)"), T("ok", "Song - Ada Quill Remix")] if set(
                 words.lower().split()) == {"song", "ada", "quill", "remix"} else []
     f = Finder(Catalog(), tmp_path)
-    plan, _ = build_plan([S(0, title, artist=artist)], [], find=f, nearest=f.nearest)
+    plan, _ = build_plan([S(0, title, artist=artist)], [], find=f)
     assert plan.saves == []
     assert [(u["status"], u["spotify_id"]) for u in plan.unmatched] == [("SAME_REMIX_CHECK_ARTIST", "ok")]
     assert "1 of them have the same title and named remix" in summary(plan, tmp_path)
@@ -188,7 +181,7 @@ def test_the_search_that_finds_a_swapped_number_song_is_really_sent(tmp_path, an
     class Strict(Search):
         def search(self, **k):
             return [T("ok", "2%", artist="The Gentle Machines")] if answers(k) else [T("no", "Other", artist="Someone")]
-    assert Finder(Strict(), tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).id == "ok"
+    assert Finder(Strict(), tmp_path)(S(0, "THE GENTLE MACHINES", artist="TWO PERCENT")).found.id == "ok"
 
 
 @pytest.mark.parametrize("ours, theirs", [("2%", "two percent"), ("Number One", "#1"), ("You & I", "you and i"),
@@ -197,7 +190,7 @@ def test_other_spellings_are_searched_and_equal(tmp_path, ours, theirs):
     class Literal(Search):
         def search(self, words="", **k):
             return [T("ok", theirs)] if theirs in words.lower() else []
-    assert Finder(Literal(), tmp_path)(S(0, ours)).id == "ok"
+    assert Finder(Literal(), tmp_path)(S(0, ours)).found.id == "ok"
 
 
 def test_every_export_row_is_listed_somewhere(tmp_path):
@@ -205,10 +198,10 @@ def test_every_export_row_is_listed_somewhere(tmp_path):
     src = [S(0, "New", added=D(2024)), S(1, "THE GENTLE MACHINES", artist="TWO PERCENT", added=D(2023)),
            S(2, "Gone", added=D(2022)), S(3, "Liked", added=D(2021)), S(4, "By hand", added=D(2020)), S(5, "By hand too", added=D(2019))]
     liked = [T("l", "Liked", added="2026-11-20T10:00:00Z"), T("old", "2%", artist=band, added="2014-03-01T10:00:00Z")]
-    finds = {0: T("n", "New"), 1: T("old", "2%", artist=band)}
+    hits = {0: T("n", "New"), 1: T("old", "2%", artist=band)}
     (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n4,h\n5,h\n")
     plan, _ = build_plan(src, liked, overrides=tmp_path / "overrides.csv", keep_before="2016-05-12",
-                         find=lambda t: finds.get(t.row))
+                         find=finds(lambda t: hits.get(t.row)))
     assert "old" not in [s.spotify_id for s in plan.saves]                    # a like from before the cutoff is left alone
     write_plan_files(plan, tmp_path)
     kept = list(csv.DictReader(open(tmp_path / "kept.csv")))
@@ -232,7 +225,7 @@ def test_a_row_with_only_the_remix_and_the_song(tmp_path):
     b = Search(by_title={"Brønsted Remix Paper Lanterns": hits, "Club Remix Paper Lanterns": [T("x", "Paper Lanterns - Club Remix")]})
     f = Finder(b, tmp_path)
     src = [S(0, "Brønsted Remix", artist="Paper Lanterns"), S(1, "Club Remix", artist="Paper Lanterns")]
-    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    plan, _ = build_plan(src, [], find=f)
     assert plan.saves == []
     assert [(u["status"], u.get("spotify_id")) for u in plan.unmatched] == [
         ("SAME_REMIX_CHECK_ARTIST", "ok"), ("NOT_FOUND_ON_SPOTIFY", None)]
@@ -245,17 +238,43 @@ def test_a_generic_mix_or_a_bare_title_needs_the_artist(tmp_path):
     f = Finder(Everything(), tmp_path)
     for k, title in enumerate(["Song", "Song (Club Remix)", "Song (Live)"]):
         for artist in ("", "Night Uploads"):
-            assert f(S(k, title, artist=artist)) is None and f.nearest(S(k, title, artist=artist))[0] is None
+            assert f(S(k, title, artist=artist)) == Answer(None)
+
+
+@pytest.mark.parametrize("title, theirs", [("Paper Lantrens", "Paper Lanterns"), ("Colour of Rain", "Color of Rain"), ("Good Bye", "Goodbye"),
+                                           ("Paper Lantern, Pt. 2", "Paper Lanterns, Part Two")])
+def test_a_similar_title_is_suggested_with_a_score_not_added(tmp_path, title, theirs):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("no", "Static Bloom"), T("ok", theirs), T("other", title, artist="Someone Else")]
+    for backend in (Everything(), Search()):               # the second run has only the saved answers
+        plan, _ = build_plan([S(0, title)], [], find=Finder(backend, tmp_path))
+        [u] = plan.unmatched
+        assert plan.saves == [] and (u["status"], u["spotify_id"]) == ("SIMILAR_TITLE_CHECK_IT", "ok")
+        assert 80 <= int(u["similarity"].rstrip("%")) <= 100
+    assert "1 of them have a similar title" in summary(plan, tmp_path)
+
+
+@pytest.mark.parametrize("title, theirs, artist", [
+    ("Lanterns, Part 1", "Lanterns, Part 2", "Mira Vale"), ("Summer of 1998", "Summer of 1999", "Mira Vale"),
+    ("The First Lantern", "The Third Lantern", "Mira Vale"), ("Paper Lantrens", "Paper Lanterns", "Someone Else"),
+    ("Paper Lantrens", "Paper Lanterns (Live)", "Mira Vale"), ("Paper Lantrens (Cover)", "Paper Lanterns", "Mira Vale"),
+    ("Paper Lanterns", "Paper Planes", "Mira Vale"), ("Hold Me", "Hold Me Now", "Mira Vale")])
+def test_a_different_song_is_not_called_similar(tmp_path, title, theirs, artist):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("no", theirs, artist=artist)]
+    assert Finder(Everything(), tmp_path)(S(0, title)) == Answer(None)
 
 
 def test_an_empty_artist_can_be_in_the_title(tmp_path):
     b = Search(by_title={"Song Mira Vale": [T("ok", "Song")]})
-    assert Finder(b, tmp_path)(S(0, "Mira Vale - Song (Official Video)", artist="")).id == "ok"
+    assert Finder(b, tmp_path)(S(0, "Mira Vale - Song (Official Video)", artist="")).found.id == "ok"
 
 
 def test_unmatched_has_the_like_date_and_still_works_as_overrides(tmp_path):
     src = [S(0, "A", added=D(2024)), S(1, "B"), S(2, "C", added=D(2020))]
-    write_plan_files(build_plan(src, [], find=lambda t: None, nearest=lambda t: (T(f"id{t.row}", t.title, dur=300), LENGTH))[0], tmp_path)
+    write_plan_files(build_plan(src, [], find=finds(lambda t: None, lambda t: T(f"id{t.row}", t.title, dur=300), LENGTH))[0], tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
     assert [r["liked_at"] for r in rows] == ["2024-01-01T00:00:00Z", "", "2020-01-01T00:00:00Z"]
     plan, _ = build_plan(src, [], overrides=tmp_path / "unmatched.csv")
@@ -274,7 +293,7 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=170)]})
     f = Finder(b, tmp_path / "w")
     src = [S(0, "Song"), S(1, "Nowhere To Be Found")]
-    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    plan, _ = build_plan(src, [], find=f)
     assert plan.saves == []
     assert "1 of them are on Spotify in another length" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path / "w")
@@ -282,15 +301,15 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     assert [(r["status"], r["spotify_id"], r["length"], r["spotify_length"]) for r in rows] == [
         ("ONLY_OTHER_VERSION_ON_SPOTIFY", "near", "3:20", "2:50"), ("NOT_FOUND_ON_SPOTIFY", "", "3:20", "")]
     again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
-    assert again(src[0]) is None and again.nearest(src[0])[0].id == "near" and again.backend.asked == []
+    assert again(src[0]).found is None and again(src[0]).near.id == "near" and again.backend.asked == []
     # unmatched.csv works as overrides.csv, rows without a suggestion included
-    plan, _ = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f, nearest=f.nearest)
+    plan, _ = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f)
     assert [s.spotify_id for s in plan.saves] == ["near"] and [u["source_row"] for u in plan.unmatched] == [1]
 
 
 def test_a_suggestion_that_is_saved_anyway_is_not_offered():
     src = [S(0, "Song", dur=240), S(1, "Song")]
-    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song") if t.row else None, nearest=lambda t: (T("a", "Song"), LENGTH))
+    plan, _ = build_plan(src, [], find=finds(lambda t: T("a", "Song") if t.row else None, lambda t: T("a", "Song"), LENGTH))
     assert [s.spotify_id for s in plan.saves] == ["a"]
     assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(0, "COPY_USED_BY_REPEAT_ROW")]
 
@@ -301,42 +320,42 @@ def test_misses_of_the_narrower_search_are_searched_again(tmp_path):
         {"key": keys[0], "found": None, "near": None}, {"key": keys[1], "found": T("old", "Old").to_dict()})))
     b = Search(by_title={"Song": [T("a", "Song")]})
     f = Finder(b, tmp_path)
-    assert f(S(0, "Song")).id == "a" and f(S(1, "Old")).id == "old"
+    assert f(S(0, "Song")).found.id == "a" and f(S(1, "Old")).found.id == "old"
     assert b.asked == [("Song", "Mira Vale")]
 
 
 def test_other_versions_and_other_artists_are_not_accepted(tmp_path):
     b = Search(by_title={"Song": [T("x", "Song (Live)"), T("y", "Song", artist="Someone Else")]})
-    assert Finder(b, tmp_path)(S(0, "Song")) is None
+    assert Finder(b, tmp_path)(S(0, "Song")).found is None
 
 
 def test_titles_that_normalize_to_nothing_need_the_same_isrc(tmp_path):
     wrong = T("wrong", "桜", "Z5", artist="別人")
     b = Search(by_isrc={"Z1": [T("right", "夜", "Z1", artist="誰か")]}, by_title={"夜": [wrong]})
     f = Finder(b, tmp_path)
-    assert f(S(0, "夜", artist="誰か")) is None
-    assert f(S(1, "夜", "Z1", artist="誰か")).id == "right"
+    assert f(S(0, "夜", artist="誰か")).found is None
+    assert f(S(1, "夜", "Z1", artist="誰か")).found.id == "right"
 
 
 def test_answers_are_kept_so_a_stopped_plan_resumes(tmp_path):
     songs = {f"Z{k}": [T(f"id{k}", f"Song {k}", f"Z{k}")] for k in range(2)}
     f = Finder(Search(by_isrc=songs, limit=1), tmp_path)
-    assert f(S(0, "Song 0", "Z0")).id == "id0"
+    assert f(S(0, "Song 0", "Z0")).found.id == "id0"
     with pytest.raises(QuotaExceeded):
         f(S(1, "Song 1", "Z1"))
     with open(tmp_path / "lookups.jsonl", "a") as fh:
         fh.write('{"key": ["cut o')                    # Ctrl-C in the middle of a write
     b = Search(by_isrc=songs)
     f = Finder(b, tmp_path)
-    assert f(S(5, "Song 0", "Z0")).id == "id0" and f(S(6, "Song 1", "Z1")).id == "id1"
+    assert f(S(5, "Song 0", "Z0")).found.id == "id0" and f(S(6, "Song 1", "Z1")).found.id == "id1"
     assert b.asked == ["Z1"]
     b = Search(by_isrc=songs)
-    assert Finder(b, tmp_path)(S(6, "Song 1", "Z1")).id == "id1" and b.asked == []
+    assert Finder(b, tmp_path)(S(6, "Song 1", "Z1")).found.id == "id1" and b.asked == []
 
 
 def test_plan_from_an_empty_library_saves_everything_in_order():
     src = [S(k, f"Song {k}", f"Z{k}", added=dt.datetime(2024 - k, 1, 1, tzinfo=UTC)) for k in range(3)]
-    plan, _ = build_plan(src, [], find=lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None)
+    plan, _ = build_plan(src, [], find=finds(lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None))
     assert [s.spotify_id for s in plan.saves] == ["id2", "id0"]
     assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(1, "NOT_FOUND_ON_SPOTIFY")]
     assert plan.removals == []
@@ -344,7 +363,7 @@ def test_plan_from_an_empty_library_saves_everything_in_order():
 
 def test_repeated_rows_add_a_song_once():
     src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
-    plan, _ = build_plan(src, [], find=lambda t: T("a", "Song", "Z1"))
+    plan, _ = build_plan(src, [], find=finds(lambda t: T("a", "Song", "Z1")))
     assert [s.source_row for s in plan.saves] == ["0"]
     assert plan.unmatched[0]["status"] == "COPY_USED_BY_REPEAT_ROW"
 
@@ -357,11 +376,11 @@ def D(y):
 def test_a_repeated_song_gets_its_first_or_latest_like(latest, order):
     src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song as a video", added=D(2020))]
     ids = {0: T("a", "Song"), 1: T("b", "B"), 2: T("a", "Song")}
-    plan, _ = build_plan(src, [], find=lambda t: ids[t.row], latest=latest)                       # found twice
+    plan, _ = build_plan(src, [], find=finds(lambda t: ids[t.row]), latest=latest)                       # found twice
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", dur=260, added=D(2020))                                                 # another length
-    plan, _ = build_plan(src, [], find=lambda t: ids[t.row] if t.row < 2 else None,
-                         nearest=lambda t: (ids[t.row], LENGTH), latest=latest)
+    plan, _ = build_plan(src, [], find=finds(lambda t: ids[t.row] if t.row < 2 else None, lambda t: ids[t.row], LENGTH),
+                         latest=latest)
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", added=D(2020))                                                          # already liked
     liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
@@ -375,7 +394,7 @@ def test_a_longer_video_on_another_channel_counts_for_the_date(tmp_path):
                tmp_path)
     src = [S(0, "Song", artist="Artist", added=D(2024)), S(1, "B", added=D(2022)),
            S(2, "Artist - Song", artist="Some Channel", dur=300, added=D(2020))]
-    plan, _ = build_plan(src, [], find=f, nearest=f.nearest)
+    plan, _ = build_plan(src, [], find=f)
     assert [s.spotify_id for s in plan.saves] == ["a", "b"]
     assert [u["status"] for u in plan.unmatched] == ["COPY_USED_BY_REPEAT_ROW"]
 
@@ -383,7 +402,7 @@ def test_a_longer_video_on_another_channel_counts_for_the_date(tmp_path):
 def test_another_mix_or_release_does_not_move_a_song():
     src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song (Live)", added=D(2020))]
     ids = {0: T("a", "Song"), 1: T("b", "B")}
-    plan, _ = build_plan(src, [], find=lambda t: ids.get(t.row), nearest=lambda t: (ids[0], MIX))
+    plan, _ = build_plan(src, [], find=finds(lambda t: ids.get(t.row), lambda t: ids[0], MIX))
     assert [s.spotify_id for s in plan.saves] == ["b", "a"]
     src[2] = S(2, "Song", added=D(2020))
     src[2].spotify_id = "other-release"
@@ -402,13 +421,13 @@ def test_found_song_that_is_already_liked_is_paired_not_added_or_removed():
     # Liked under another title and length, so matching calls it another version; search finds the same id.
     src = [S(0, "Song", "Z1")]
     liked = [T("a", "Song", "Z2", dur=300, added="2026-11-20T10:00:00Z")]
-    plan, _ = build_plan(src, liked, since="2026-11-01", find=lambda t: T("a", "Song", "Z1"))
+    plan, _ = build_plan(src, liked, since="2026-11-01", find=finds(lambda t: T("a", "Song", "Z1")))
     assert [(s.spotify_id, s.reason) for s in plan.saves] == [("a", "")] and plan.removals == []
 
 
 def test_deleting_an_addition_row_skips_that_song(tmp_path):
     src = [S(0, "B", "Z2"), S(1, "A", "Z1")]
-    plan, _ = build_plan(src, [T("b", "B", "Z2", added="2026-11-20T10:00:00Z")], find=lambda t: T("a", "A", "Z1"))
+    plan, _ = build_plan(src, [T("b", "B", "Z2", added="2026-11-20T10:00:00Z")], find=finds(lambda t: T("a", "A", "Z1")))
     write_plan_files(plan, tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "additions.csv")))
     assert [(r["spotify_id"], r["in_export"]) for r in rows] == [("a", "A - Mira Vale")]
@@ -420,7 +439,7 @@ def test_deleting_an_addition_row_skips_that_song(tmp_path):
 def test_summary_points_to_add_missing_until_it_is_used(tmp_path):
     src = [S(0, "Song", "Z1")]
     assert "--add-missing" in summary(build_plan(src, [])[0], tmp_path)
-    text = summary(build_plan(src, [], find=lambda t: None)[0], tmp_path)
+    text = summary(build_plan(src, [], find=finds(lambda t: None))[0], tmp_path)
     assert "--add-missing" not in text and "New likes: 0" in text
 
 

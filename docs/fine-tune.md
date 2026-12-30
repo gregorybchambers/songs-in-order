@@ -44,6 +44,8 @@ Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which 
 
 **Rows marked `SAME_REMIX_CHECK_ARTIST`** have the same title and the same named remix, but your export has no artist, or a channel name, to compare with. Check the artist in `on_spotify`, then take the suggestion the same way.
 
+**Rows marked `SIMILAR_TITLE_CHECK_IT`** name the most similar title on Spotify by the same artist, in case one of the two has a typo. `similarity` says how alike their least similar word is. Below 80%, nothing is suggested. It can be a different song, so compare the titles before you take the suggestion.
+
 **Rows with `long: maybe a full set or mix`** run over 15 minutes. Spotify may have the set as an album or a playlist of separate songs. Compare `length` with the total length Spotify shows there. The tool doesn't look for playlists.
 
 For any other song:
