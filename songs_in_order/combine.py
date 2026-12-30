@@ -51,4 +51,5 @@ def _join(a: SourceTrack, b: SourceTrack, latest: bool) -> SourceTrack:
     """One row for the same song: the better identified one, with the earlier (or latest) like."""
     best, other = (b, a) if (bool(b.spotify_id), bool(b.isrc)) > (bool(a.spotify_id), bool(a.isrc)) else (a, b)
     return replace(best, isrc=best.isrc or other.isrc, duration=best.duration or other.duration,
+                   artist_link=best.artist_link or other.artist_link,
                    added=(max if latest else min)(a.added, b.added))

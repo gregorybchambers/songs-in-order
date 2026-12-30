@@ -49,7 +49,7 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     segs = re.findall(r"[\(\[]([^\)\]]+)[\)\]]", t)
     core = re.sub(r"[\(\[][^\)\]]+[\)\]]", " ", t)
     m = re.search(r"\s[-–]\s(.+)$", core)
-    if m and artists and _artist_key(core[:m.start()]) in artists:
+    if m and artists and artist_key(core[:m.start()]) in artists:
         core = m.group(1)
     elif m:
         segs.append(m.group(1))
@@ -93,11 +93,11 @@ def artist_names(a: str) -> list[str]:
     for name in _credits(a):
         for whole in (name, CHANNEL_SUFFIX.sub("", name)):
             first, *others = JOINED.split(whole)
-            names += [whole, first, *(n for n in others if _artist_key(n) not in NOBODY)]
-    return [n for n in dict.fromkeys(names) if _artist_key(n)]
+            names += [whole, first, *(n for n in others if artist_key(n) not in NOBODY)]
+    return [n for n in dict.fromkeys(names) if artist_key(n)]
 
 
-def _artist_key(name: str) -> str:
+def artist_key(name: str) -> str:
     """For comparing: without spaces ("MiraValeVEVO", "Jay-Z" and "Jay Z") or a leading "The", and with $ and ! read
     as letters inside a word ("Ke$ha", "P!nk")."""
     name = re.sub(r"(?<=[^\W\d_])!(?=[^\W\d_])", "i", re.sub(r"\$(?=[^\W\d_])", "s", name))
@@ -106,7 +106,7 @@ def _artist_key(name: str) -> str:
 
 def artist_set(a: str) -> set:
     """The names in an artist field, normalized for comparing."""
-    return set(map(_artist_key, artist_names(a)))
+    return set(map(artist_key, artist_names(a)))
 
 
 def comparable(t: SourceTrack) -> bool:
