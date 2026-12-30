@@ -78,7 +78,7 @@ def test_spotify_id_pairs_with_that_exact_like():
 
 def test_known_spotify_id_is_added_without_a_search(tmp_path):
     f = Finder(None, tmp_path)                    # any search would fail
-    assert f(S(0, "Song", spotify_id="mine")).id == "mine"
+    assert f(S(0, "Song", spotify_id="mine")).found.id == "mine"
 
 
 def test_spotify_ids_and_an_earlier_plan_can_be_read(tmp_path):

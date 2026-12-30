@@ -23,6 +23,7 @@ import requests
 
 from .backend import MAX_IDS, QuotaExceeded
 from .model import LikedTrack
+from .settings import setting
 
 API = "https://api.spotify.com/v1"
 ACCOUNTS = "https://accounts.spotify.com"
@@ -34,20 +35,8 @@ GAP = 1.1
 MAX_RESULTS = 10      # the most /search returns per page since February 2026
 
 
-def _setting(name: str) -> str:
-    """A setting from .env in the current folder, else from the environment ("" when unset)."""
-    env = pathlib.Path(".env")
-    if env.exists():
-        for line in env.read_text(encoding="utf-8").splitlines():
-            key, sep, value = line.partition("=")
-            value = value.strip().strip('"')
-            if sep and key.strip() == name and value:
-                return value
-    return os.environ.get(name, "")
-
-
 def client_id() -> str:
-    cid = _setting("SPOTIFY_CLIENT_ID")
+    cid = setting("SPOTIFY_CLIENT_ID")
     if not cid:
         raise SystemExit(f"Set SPOTIFY_CLIENT_ID in .env, in the folder you run commands from ({pathlib.Path.cwd()}). "
                          "docs/your-library.md shows how, under Connect Spotify.")
@@ -55,7 +44,7 @@ def client_id() -> str:
 
 
 def redirect_uri() -> str:
-    return _setting("SPOTIFY_REDIRECT_URI") or DEFAULT_REDIRECT
+    return setting("SPOTIFY_REDIRECT_URI") or DEFAULT_REDIRECT
 
 
 class Auth:

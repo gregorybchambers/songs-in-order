@@ -33,7 +33,7 @@ It has been run on Mac and Linux. The Windows commands here are untested.
 - Spotify Premium, and about 15 minutes to set up access
 - a few days for a big library. Spotify limits how much an app can change, and stopped one of our runs after about 727 songs and another after 584. At that pace, 2,000 songs take three or four days, with one command to run each day
 
-**What it touches:** your Liked Songs, never your playlists. It saves the songs in your export, adds new ones only if you ask, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL, if you ask it to).
+**What it touches:** your Liked Songs, never your playlists. It saves the songs in your export, adds new ones only if you ask, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL or MusicBrainz, if you ask it to).
 
 ## Quick start: try the demo
 

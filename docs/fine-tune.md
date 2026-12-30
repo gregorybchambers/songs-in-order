@@ -46,6 +46,8 @@ Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which 
 
 **Rows marked `SAME_REMIX_CHECK_ARTIST`** have the same title and the same named remix, but your export has no artist, or a channel name, to compare with. Check the artist in `on_spotify`, then take the suggestion the same way.
 
+**Rows marked `SIMILAR_TITLE_CHECK_IT`** name the most similar title on Spotify by the same artist, in case one of the two has a typo. `similarity` says how alike their least similar word is. Below 80%, nothing is suggested. It can be a different song, so compare the titles before you take the suggestion.
+
 **Rows with `long: maybe a full set or mix`** run over 15 minutes. Spotify may have the set as an album or a playlist of separate songs. Compare `length` with the total length Spotify shows there. The tool doesn't look for playlists.
 
 For any other song:
@@ -64,6 +66,28 @@ For any other song:
 **You should see:** one fewer song in `Source songs without a match`.
 
 To protect a second version from removal as well, add a `keep_also` column and put `yes` on that version's row.
+
+## Find artists under another name
+
+Use this if songs are in `unmatched.csv` because Spotify lists the artist under another name, such as an older name or one in another alphabet. For each song `--add-missing` can't find, it asks [MusicBrainz](https://musicbrainz.org), a free music database, for the artist's other names, and searches Spotify again.
+
+**What is sent to MusicBrainz:** the artist's name and link from your export, and the contact below. No song titles, and nothing from Spotify.
+
+1. Run `plan` with both options:
+
+   ```sh
+   songs-in-order plan --source my_export.json --add-missing --musicbrainz
+   ```
+
+   Every song that wasn't found before is searched again, so this takes longer and uses more of Spotify's daily limit.
+
+2. The first time, it asks for your email address or a web page, because MusicBrainz wants a way to reach whoever is calling. The answer is saved in `.env` as `MUSICBRAINZ_CONTACT`. Change it there if you need to.
+
+**You should see:** the songs it found in `additions.csv`. Compare the artist with the one under `in_export` before you run `apply`.
+
+**`MusicBrainz is too busy`:** this happens at times. Run the same command again, and it carries on.
+
+If several artists share a name and your export has no link that MusicBrainz knows, it doesn't guess.
 
 ## Get real like dates from TIDAL
 

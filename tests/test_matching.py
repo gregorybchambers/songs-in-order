@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-from songs_in_order.matching import EXTRA, KEEP, ONLY, OTHER, match, spellings, title_parts
+import pytest
+
+from songs_in_order.matching import EXTRA, KEEP, ONLY, OTHER, artist_set, match, title_parts
 from songs_in_order.model import LikedTrack, SourceTrack
+from songs_in_order.words import in_words, spellings
 
 
 def L(i, title, isrc, dur=200, explicit=False, added="2026-11-20T10:00:00Z", artist="Mira Vale", album="Low Tide"):
@@ -68,3 +71,50 @@ def test_youtube_channel_names_and_video_titles_match_without_isrc():
 def test_the_title_as_written_is_searched_first():
     assert spellings("One Percent") == ["One Percent", "1%", "1"]
     assert spellings("Hello") == ["Hello"]
+
+
+@pytest.mark.parametrize("short, words", [
+    ("Song, Pt. II", "Song (Part Two)"), ("Vol. 3", "Volume Three"), ("Part I", "Part 1"), ("Henry VIII", "Henry 8"),
+    ("No. 5", "Number Five"), ("21st Street", "Twenty-First St."), ("'80s Girl", "Eighties Girl"), ("80's Girl", "Eighties Girl"),
+    ("Rock 'n' Roll", "Rock & Roll"), ("Salt + Rain", "Salt and Rain"), ("Tide vs. Moon", "Tide versus Moon"),
+    ("St. Ada", "Saint Ada"), ("Harbour St.", "Harbour Street"), ("Dr. Vale", "Doctor Vale"), ("Quill Dr.", "Quill Drive"),
+    ("R U There", "Are You There"), ("$100 Bill", "One Hundred Dollars Bill"), ("90°", "Ninety Degrees"), ("N.O.V.A.", "NOVA"),
+    ("w/ You", "With You"), ("Merry Xmas", "Merry Christmas"), ("100%", "One Hundred Per Cent")])
+def test_short_forms_equal_their_words(short, words):
+    assert title_parts(short) == title_parts(words)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("Song, Pt. 1", "Song, Pt. 2"), ("Song (Pt. 1)", "Song (Pt. 2)"), ("Song (Pt. 2)", "Song"), ("2 Late", "Too Late"),
+    ("4 You", "For You"), ("I", "One"), ("Ave Maria", "Avenue Maria"), ("No One", "Number One"), ("1999", "99")])
+def test_different_titles_stay_different(a, b):
+    assert title_parts(a) != title_parts(b)
+
+
+def test_short_forms_in_a_mix_name():
+    assert title_parts("Song (Club Rmx)") == title_parts("Song (Club Remix)") == ("song", frozenset({"club remix"}))
+    assert title_parts("Song (Inst.)") == title_parts("Song - Instrumental")
+
+
+def test_every_number_and_ordinal_is_spelled():
+    assert [in_words(x) for x in ("0", "12", "40", "99", "100", "101", "1999")] == [
+        "zero", "twelve", "forty", "ninety nine", "one hundred", "101", "1999"]
+    assert [in_words(x) for x in ("1st", "2nd", "3rd", "5th", "8th", "9th", "11th", "12th", "20th", "42nd")] == [
+        "first", "second", "third", "fifth", "eighth", "ninth", "eleventh", "twelfth", "twentieth", "forty second"]
+
+
+@pytest.mark.parametrize("ours, theirs", [
+    ("MiraValeVEVO", "Mira Vale"), ("Mira Vale Official", "Mira Vale"), ("Mira Vale TV", "Mira Vale"), ("Mira Vale TV", "Mira Vale TV"),
+    ("Gentle Machines", "The Gentle Machines"), ("Mira Vale x Ada Quill", "Mira Vale, Ada Quill"),
+    ("Mira Vale vs. Ada Quill", "Ada Quill"), ("Mira Vale (feat. Ada Quill)", "Mira Vale"), ("Salt + The Rain", "Salt & the Rain"),
+    ("Salt, Rain & Tide", "Salt Rain and Tide"), ("Mira The Maker", "Mira, The Maker"), ("Mi$ty Vale", "Misty Vale"),
+    ("M!ra Vale", "Mira Vale"), ("Quill-Z", "Quill Z"), ("Dr. Quill", "Doctor Quill"), ("2 Tides", "Two Tides"), ("M.V.Q.", "MVQ")])
+def test_one_artist_written_two_ways(ours, theirs):
+    assert artist_set(ours) & artist_set(theirs)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("Mira Vale & Friends", "Ada Quill & Friends"), ("Mira and the Band", "Ada and the Band"), ("Mira Vale", "Mira Quill"),
+    ("Mira", "Mira Vale"), ("DJ Vale", "Vale"), ("Mira Vale (2)", "Mira Vale"), ("The The", "")])
+def test_other_artists_stay_apart(a, b):
+    assert not artist_set(a) & artist_set(b)
