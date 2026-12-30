@@ -29,6 +29,8 @@
 - Artist names match across more spellings: `Name Official`, `Name TV` and `NameVEVO` channels,
   `A x B`, `A vs. B` and `A + B`, with or without `The`, spaces, hyphens or full stops, and `$` or
   `!` as a letter.
+- `unmatched.csv` suggests a similar title by the same artist, with a score, for typos and small spelling
+  differences. It is never added by itself, and titles with different numbers are never suggested.
 - `unmatched.csv` shows when you liked each song and its length, and marks anything over 15
   minutes as a possible full set or mix, to compare with an album or playlist on Spotify.
 - Every song in the export is now listed somewhere, and `plan` says if one isn't. `kept.csv` holds

@@ -53,6 +53,10 @@ def _ordinal(number: str) -> str:
     return " ".join([*tens, last])
 
 
+NUMERALS = {word for n, words in WORDS.items() for word in (*words.split(), *_ordinal(words).split())} | {
+    w[:-1] + "ies" for w in TENS}
+
+
 def in_words(s: str) -> str:
     """Symbols, abbreviations and numbers written out: "Pt. II" -> "part two", "#1" -> "number one", "50%" -> "fifty
     percent". Both sides of a comparison go through this, so a wrong guess ("St." for a street) can miss a
@@ -61,6 +65,11 @@ def in_words(s: str) -> str:
     for pattern, words in EXPANSIONS:
         s = pattern.sub(words, s)
     return " ".join(s.split())
+
+
+def numbers(words: str) -> list[str]:
+    """The numbers in a title that went through in_words, in order."""
+    return [w for w in words.split() if w in NUMERALS or any(c.isdigit() for c in w)]
 
 
 def in_symbols(s: str) -> str:

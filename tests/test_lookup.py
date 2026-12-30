@@ -241,6 +241,32 @@ def test_a_generic_mix_or_a_bare_title_needs_the_artist(tmp_path):
             assert f(S(k, title, artist=artist)) == Answer(None)
 
 
+@pytest.mark.parametrize("title, theirs", [("Paper Lantrens", "Paper Lanterns"), ("Colour of Rain", "Color of Rain"), ("Good Bye", "Goodbye"),
+                                           ("Paper Lantern, Pt. 2", "Paper Lanterns, Part Two")])
+def test_a_similar_title_is_suggested_with_a_score_not_added(tmp_path, title, theirs):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("no", "Static Bloom"), T("ok", theirs), T("other", title, artist="Someone Else")]
+    for backend in (Everything(), Search()):               # the second run has only the saved answers
+        plan, _ = build_plan([S(0, title)], [], find=Finder(backend, tmp_path))
+        [u] = plan.unmatched
+        assert plan.saves == [] and (u["status"], u["spotify_id"]) == ("SIMILAR_TITLE_CHECK_IT", "ok")
+        assert 80 <= int(u["similarity"].rstrip("%")) <= 100
+    assert "1 of them have a similar title" in summary(plan, tmp_path)
+
+
+@pytest.mark.parametrize("title, theirs, artist", [
+    ("Lanterns, Part 1", "Lanterns, Part 2", "Mira Vale"), ("Summer of 1998", "Summer of 1999", "Mira Vale"),
+    ("The First Lantern", "The Third Lantern", "Mira Vale"), ("Paper Lantrens", "Paper Lanterns", "Someone Else"),
+    ("Paper Lantrens", "Paper Lanterns (Live)", "Mira Vale"), ("Paper Lantrens (Cover)", "Paper Lanterns", "Mira Vale"),
+    ("Paper Lanterns", "Paper Planes", "Mira Vale"), ("Hold Me", "Hold Me Now", "Mira Vale")])
+def test_a_different_song_is_not_called_similar(tmp_path, title, theirs, artist):
+    class Everything(Search):
+        def search(self, **k):
+            return [T("no", theirs, artist=artist)]
+    assert Finder(Everything(), tmp_path)(S(0, title)) == Answer(None)
+
+
 def test_an_empty_artist_can_be_in_the_title(tmp_path):
     b = Search(by_title={"Song Mira Vale": [T("ok", "Song")]})
     assert Finder(b, tmp_path)(S(0, "Mira Vale - Song (Official Video)", artist="")).found.id == "ok"

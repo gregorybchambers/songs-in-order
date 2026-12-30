@@ -28,7 +28,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
-from .lookup import LENGTH, REMIX, Answer
+from .lookup import LENGTH, REMIX, SIMILAR, Answer
 from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, SAME_LENGTH, MatchResult, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
 
@@ -37,8 +37,9 @@ NEW_LIKE = "not liked yet"
 BY_HAND = "chosen in overrides.csv"
 NOT_FOUND, OTHER_FOUND = "NOT_FOUND_ON_SPOTIFY", "ONLY_OTHER_VERSION_ON_SPOTIFY"
 CHECK_ARTIST = "SAME_REMIX_CHECK_ARTIST"      # nothing in the export confirms who it is by
+CHECK_TITLE = "SIMILAR_TITLE_CHECK_IT"
 UNMATCHED_COLS = ["source_row", "title", "artist", "status", "liked_at", "spotify_id", "on_spotify", "length",
-                  "spotify_length", "note"]
+                  "spotify_length", "similarity", "note"]
 LONG_SET, SET_NOTE = 15 * 60, "long: maybe a full set or mix"    # seconds; Spotify may have it as an album or playlist
 KEPT_COLS = ["source_row", "title", "artist", "liked_at", "spotify_id", "on_spotify", "liked_on_spotify", "reason"]
 BURST_COUNT, BURST_WINDOW = 20, dt.timedelta(hours=1)
@@ -216,11 +217,12 @@ def _unmatched_row(t: SourceTrack, status: str, saved: set, miss: Answer | None,
            "note": SET_NOTE if t.duration > LONG_SET else ""}
     if status != NOT_FOUND or not miss.near:
         return row
-    near, why = miss.near, miss.why
-    if near.id in saved and why != REMIX:
+    near = miss.near
+    found = {REMIX: CHECK_ARTIST, SIMILAR: CHECK_TITLE}.get(miss.why, OTHER_FOUND)
+    if near.id in saved and found == OTHER_FOUND:
         return {**row, "status": REPEAT}            # saved for another row already
-    return {**row, "status": CHECK_ARTIST if why == REMIX else OTHER_FOUND, "spotify_id": near.id,
-            "on_spotify": f"{near.title} - {near.artist}", "spotify_length": _clock(near.duration)}
+    return {**row, "status": found, "spotify_id": near.id, "on_spotify": f"{near.title} - {near.artist}",
+            "spotify_length": _clock(near.duration), "similarity": f"{miss.score}%" if miss.score else ""}
 
 
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
@@ -398,6 +400,9 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     if status[CHECK_ARTIST]:
         lines.append(f"  {status[CHECK_ARTIST]} of them have the same title and named remix on Spotify: "
                      f"check the artist in {unmatched}")
+    if status[CHECK_TITLE]:
+        lines.append(f"  {status[CHECK_TITLE]} of them have a similar title by the same artist on Spotify: "
+                     f"check the title in {unmatched}")
     sets = sum(bool(u["note"]) for u in plan.unmatched)
     if sets:
         lines.append(f"  {sets} of them run over {LONG_SET // 60} minutes, maybe a full set or mix: see note in {unmatched}")

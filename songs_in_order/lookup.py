@@ -7,12 +7,13 @@ be read (see readings). A result is accepted by the same rules that pair an expo
 Songs, so a remix never stands in for the original. Only the length may differ more, by up to
 CLOSE seconds, since a video often has an intro: additions.csv shows the difference. The nearest
 rejected result (same title and artist, another mix or a longer difference) is kept too, for the
-user to judge.
+user to judge. Failing that, so is the most similar title by the same artist, with a score.
 Answers are kept in <workdir>/lookups.jsonl: a plan stopped by the daily limit or Ctrl-C
 carries on from the next song. Delete that file to search again from scratch.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import pathlib
 import re
@@ -22,15 +23,17 @@ from typing import NamedTuple
 from .backend import Backend
 from .matching import MIXWORDS, artist_names, artist_set, comparable, match, norm, search_terms, title_parts
 from .model import LikedTrack, SourceTrack
-from .words import spellings
+from .words import numbers, spellings
 
 # how the nearest rejected result differs, nearest first
 LENGTH, MIX = "same song, another length", "same song, another mix"
 REMIX = "same title and named remix, artist not confirmed"
+SIMILAR = "similar title, same artist"
 
 TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(?:video|audio|visuali[sz]er)|"
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
+ALIKE = 80          # percent; a less similar title isn't suggested
 CLOSE = 25          # seconds; more than this is only suggested
 VERSION = 7         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
@@ -77,7 +80,8 @@ def readings(t: SourceTrack) -> list[SourceTrack]:
 class Answer(NamedTuple):
     found: LikedTrack | None
     near: LikedTrack | None = None      # when nothing was accepted: the nearest rejected result, if any
-    why: str = ""                       # and how it differs: LENGTH, MIX or REMIX
+    why: str = ""                       # and how it differs: LENGTH, MIX, REMIX or SIMILAR
+    score: int = 0                      # SIMILAR only: how alike the titles are, in percent
 
 
 class Finder:
@@ -94,7 +98,7 @@ class Finder:
                 if not d["found"] and d.get("v") != VERSION:
                     continue
                 found, near = (LikedTrack.from_dict(x) if x else None for x in (d["found"], d.get("near")))
-                self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""))
+                self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""), d.get("score", 0))
         self.searched = 0
 
     def __call__(self, t: SourceTrack) -> Answer:
@@ -102,12 +106,12 @@ class Finder:
             return Answer(LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration))
         key = _key(t)
         if key not in self.known:
-            found, near, why = answer = self._search(t)
+            found, near, why, score = answer = self._search(t)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.path, "a", encoding="utf-8") as f:
                 # the leading newline ends a line that an interrupted run left unfinished
                 f.write("\n" + json.dumps({"key": key, "found": found.to_dict() if found else None,
-                                           "near": near.to_dict() if near else None, "why": why,
+                                           "near": near.to_dict() if near else None, "why": why, "score": score,
                                            "v": VERSION}) + "\n")
             self.known[key] = answer
             self.searched += 1
@@ -167,10 +171,28 @@ def _judge(t: SourceTrack, ways: list[SourceTrack], seen: list[LikedTrack], the_
         near = _nearest(r, seen)
         if near:
             return Answer(None, *near)
-    remixes = [x for x in seen if same_named_remix(t, x)] if the_recording else []
+    if not the_recording:
+        return Answer(None)
+    remixes = [x for x in seen if same_named_remix(t, x)]
     if remixes:
         return Answer(None, min(remixes, key=lambda x: abs(x.duration - t.duration)), REMIX)
-    return Answer(None)
+    score, near = max(((_alike(r, x), x) for r in ways for x in seen), key=lambda s: s[0], default=(0, None))
+    return Answer(None, near, SIMILAR, score) if score >= ALIKE else Answer(None)
+
+
+def _alike(t: SourceTrack, x: LikedTrack) -> int:
+    """How similar two titles are, in percent, by their least similar word. 0 unless the artist, the mix and
+    any numbers are the same. Whole titles score too high: "Paper Lanterns" and "Paper Planes" get 85."""
+    ours, theirs = artist_set(t.artist), artist_set(x.artist)
+    (a, mix), (b, their_mix) = title_parts(t.title, ours), title_parts(x.title, theirs)
+    if not ours & theirs or mix != their_mix or numbers(a) != numbers(b):
+        return 0
+    if a.replace(" ", "") == b.replace(" ", ""):        # "Good Bye", "Goodbye"
+        return 100
+    pairs = list(zip(a.split(), b.split()))
+    if len(a.split()) != len(b.split()) or not pairs:
+        return 0
+    return round(100 * min(difflib.SequenceMatcher(None, x, y).ratio() for x, y in pairs))
 
 
 def _key(t: SourceTrack) -> tuple:
