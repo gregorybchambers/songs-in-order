@@ -177,7 +177,7 @@ def main(argv=None) -> int:
                     help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
     ap.add_argument("--musicbrainz", action="store_true",
                     help="with plan --add-missing: for songs that aren't found, ask musicbrainz.org for the artist's other "
-                         "names. Sends the artist's name and link from your export, and MUSICBRAINZ_CONTACT from .env")
+                         "names. Sends the artist's name and link from your export, and a contact address it asks you for once")
     ap.add_argument("--latest-like", action="store_true",
                     help="place a song you liked more than once, or in several exports, at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")

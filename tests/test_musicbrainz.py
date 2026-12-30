@@ -98,7 +98,7 @@ def test_another_title_or_mix_is_still_not_accepted(web, tmp_path):
 
 def test_when_it_is_down_the_song_is_not_written_off(web, tmp_path):
     web[0]["artist"] = 503
-    with pytest.raises(SystemExit, match="isn't answering"):
+    with pytest.raises(SystemExit, match="too busy"):
         Finder(Spotify(), tmp_path, MusicBrainz())(S())
     assert len(web[1]) == musicbrainz.TRIES and not (tmp_path / "lookups.jsonl").exists()
 
@@ -112,8 +112,49 @@ def test_requests_are_a_second_apart(web, monkeypatch):
     assert waits[1] > 1
 
 
-def test_it_needs_a_contact(web, monkeypatch):
+def test_a_busy_answer_is_retried(web):
+    answers = iter([503, 503, {"artists": [VALE]}])
+    real = musicbrainz.requests.get
+
+    def get(*a, **k):
+        web[0]["artist"] = next(answers)
+        return real(*a, **k)
+    musicbrainz.requests.get = get                          # the fixture's monkeypatch puts the original back
+    assert MusicBrainz()(S())[0] == "Mira Vale" and len(web[1]) == 3
+
+
+@pytest.fixture
+def terminal(web, monkeypatch):
+    """No contact yet, at a terminal that gives this answer; returns the prompts shown."""
     monkeypatch.delenv("MUSICBRAINZ_CONTACT")
+
+    def _answer(text):
+        prompts = []
+        monkeypatch.setattr(musicbrainz.sys.stdin, "isatty", lambda: True, raising=False)
+        monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or text)
+        return prompts
+    return _answer
+
+
+def test_the_contact_is_asked_for_once_and_saved(terminal, tmp_path, capsys):
+    (tmp_path / ".env").write_text("SPOTIFY_CLIENT_ID=abc")         # no newline at the end
+    prompts = terminal(" https://example.com/me ")
+    assert "example.com/me" in MusicBrainz().headers["User-Agent"] and "sent to MusicBrainz" in capsys.readouterr().out
+    assert "example.com/me" in MusicBrainz().headers["User-Agent"] and len(prompts) == 1
+    assert (tmp_path / ".env").read_text() == "SPOTIFY_CLIENT_ID=abc\nMUSICBRAINZ_CONTACT=https://example.com/me\n"
+
+
+@pytest.mark.parametrize("text", ["", "me", "me at example.com"])
+def test_no_usable_contact_stops_and_saves_nothing(terminal, tmp_path, text):
+    terminal(text)
+    with pytest.raises(SystemExit):
+        MusicBrainz()
+    assert not (tmp_path / ".env").exists()
+
+
+def test_without_a_terminal_it_says_what_to_set(web, monkeypatch):
+    monkeypatch.delenv("MUSICBRAINZ_CONTACT")
+    monkeypatch.setattr(musicbrainz.sys.stdin, "isatty", lambda: False, raising=False)
     with pytest.raises(SystemExit, match="MUSICBRAINZ_CONTACT"):
         MusicBrainz()
 

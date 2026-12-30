@@ -31,7 +31,7 @@
   `!` as a letter.
 - `plan --add-missing --musicbrainz`, off by default: for songs that aren't found, asks MusicBrainz for the
   artist's other names and searches again. It sends the artist's name and link from the export, and a
-  contact you set in `.env`.
+  contact address, which it asks for once and saves in `.env`.
 - `unmatched.csv` suggests a similar title by the same artist, with a score, for typos and small spelling
   differences. It is never added by itself, and titles with different numbers are never suggested.
 - `unmatched.csv` shows when you liked each song and its length, and marks anything over 15

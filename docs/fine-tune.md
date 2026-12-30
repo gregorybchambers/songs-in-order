@@ -71,8 +71,7 @@ Use this if songs are in `unmatched.csv` because Spotify lists the artist under 
 
 **What is sent to MusicBrainz:** the artist's name and link from your export, and the contact below. No song titles, and nothing from Spotify.
 
-1. MusicBrainz asks who is calling. In `.env`, add a line `MUSICBRAINZ_CONTACT=` with your email address or a web page of yours.
-2. Run `plan` with both options:
+1. Run `plan` with both options:
 
    ```sh
    songs-in-order plan --source my_export.json --add-missing --musicbrainz
@@ -80,7 +79,11 @@ Use this if songs are in `unmatched.csv` because Spotify lists the artist under 
 
    Every song that wasn't found before is searched again, so this takes longer and uses more of Spotify's daily limit.
 
+2. The first time, it asks for your email address or a web page, because MusicBrainz wants a way to reach whoever is calling. The answer is saved in `.env` as `MUSICBRAINZ_CONTACT`. Change it there if you need to.
+
 **You should see:** the songs it found in `additions.csv`. Compare the artist with the one under `in_export` before you run `apply`.
+
+**`MusicBrainz is too busy`:** this happens at times. Run the same command again, and it carries on.
 
 If several artists share a name and your export has no link that MusicBrainz knows, it doesn't guess.
 
