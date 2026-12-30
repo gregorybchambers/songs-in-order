@@ -76,6 +76,7 @@ class Plan:
     looked_up: bool = False        # songs without a match were searched for on Spotify
     kept: list = field(default_factory=list)      # export songs that need no save of their own, and why
     source_rows: int = 0           # how many songs the export has
+    undated_older: int = 0         # order-only: re-saves of songs liked before the transfer, or of any like if none
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1)
@@ -125,10 +126,19 @@ def apply_overrides(m: MatchResult, liked: list[LikedTrack], path: pathlib.Path,
         return {"new": extra_keepers, "keep_also": keep_also}
     index = {t.id: j for j, t in enumerate(liked)}
     with open(path, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            row, sid = int(r["source_row"]), (r["spotify_id"] or "").strip()
+        rows = csv.DictReader(f)
+        _need(path, rows, "source_row", "spotify_id")
+        for r in rows:
+            sid = (r["spotify_id"] or "").strip()
             if not sid:                             # a row of unmatched.csv with nothing to suggest
                 continue
+            if not (r["source_row"] or "").strip().isdigit() or int(r["source_row"]) not in titles:
+                raise SystemExit(f"{path}: there is no source_row \"{r['source_row']}\" in the export. Copy the number "
+                                 f"from {path.with_name('unmatched.csv')}, not your spreadsheet's row number.")
+            if not sid.isalnum():
+                raise SystemExit(f"{path}: \"{sid}\" is not a Spotify id. Use only the part of the song's link after "
+                                 "/track/ and before any ?")
+            row = int(r["source_row"])
             if r.get("title") and r["title"] != titles.get(row):
                 raise SystemExit(f"{path}: row {row} is no longer \"{r['title']}\". The rows have moved since this file "
                                  f"was made. Take the new source_row from {path.with_name('unmatched.csv')}, or delete the line.")
@@ -299,10 +309,13 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     unmatched = [_unmatched_row(t, REPEAT if t.row in repeats else m.status(t.row), seen, misses.get(t.row), really_dated)
                  for t in source if t.row not in row_ids]
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
+    liked_at = {t.id: t.added_at for t in liked}
+    older = sum(1 for s in saves if s.spotify_id in liked_at and not (since and liked_at[s.spotify_id] >= since))
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
                 untouched=sum(1 for t in liked if t.id not in touched),
                 created=iso(dt.datetime.now(dt.timezone.utc)), looked_up=find is not None,
-                kept=sorted(kept, key=lambda k: k["source_row"]), source_rows=len(source))
+                kept=sorted(kept, key=lambda k: k["source_row"]), source_rows=len(source),
+                undated_older=0 if dated or keep_before else older)
     return plan, m
 
 
@@ -346,11 +359,20 @@ def new_likes(saves: list[Step]) -> list[Step]:
     return [s for s in saves if s.reason == NEW_LIKE]
 
 
+def _need(path: pathlib.Path, rows: csv.DictReader, *columns: str) -> None:
+    missing = [c for c in columns if c not in (rows.fieldnames or [])]
+    if missing:
+        raise SystemExit(f"{path}: no {' or '.join(missing)} column, so nothing was done. Keep the first row as it was, and "
+                         "save as CSV with commas: some spreadsheet apps use semicolons.")
+
+
 def _listed_ids(path: pathlib.Path) -> set:
     if not path.exists():
         return set()
     with open(path, encoding="utf-8-sig", newline="") as f:
-        return {r["spotify_id"].strip() for r in csv.DictReader(f)}
+        rows = csv.DictReader(f)
+        _need(path, rows, "spotify_id")
+        return {(r["spotify_id"] or "").strip() for r in rows}
 
 
 def reviewed_removals(plan: Plan, workdir: pathlib.Path) -> list[Step]:
@@ -370,6 +392,14 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
     lines = [f"Mode: {plan.mode}; " + (f"likes before {plan.cutoff[:10]} are never touched" if plan.cutoff else
                                        "Spotify likes not in the export are left as they are")]
 
+    if plan.mode == "order-only":
+        lines.append("  No like dates, so the order is the file's own, newest like first. If the first and last saves below "
+                     "are the wrong way round, export again")
+    if plan.undated_older:
+        before = f"before {plan.since[:10]}" if plan.since else "on Spotify already"
+        lines.append(f"  WARNING: {plan.undated_older} songs you liked {before} would lose their like date. To keep "
+                     f"those dates, run plan again with --keep-before {plan.since[:10] or 'YYYY-MM-DD'}")
+
     new = len(new_likes(plan.saves))
     by_hand = sum(s.reason == BY_HAND for s in plan.saves)
     lines.append(f"Re-saves: {len(plan.saves) - new - by_hand} (each gets today's date; order is what's preserved)")
@@ -386,12 +416,14 @@ def summary(plan: Plan, workdir: pathlib.Path) -> str:
         reasons = Counter(s.reason for s in plan.removals)
         removals += " (" + ", ".join(f"{n} {reason}" for reason, n in reasons.items()) + ")"
     if plan.since:
-        removals += f"; transfer detected from {plan.since[:16].replace('T', ' ')} UTC"
+        removals += (f"; transfer taken to start {plan.since[:16].replace('T', ' ')} UTC. "
+                     "If that's wrong, run plan again with --since YYYY-MM-DD")
     else:
-        removals += "; no transfer burst found, pass --since YYYY-MM-DD to propose removals"
+        removals += ("; no transfer burst found. That's right if you never used a transfer service. "
+                     "If you did, run plan again with --since and the day it ran, YYYY-MM-DD")
     lines.append(removals)
 
-    hint = "" if plan.looked_up else "; --add-missing looks for them on Spotify"
+    hint = "" if plan.looked_up or not plan.unmatched else "; run plan with --add-missing to look for them on Spotify"
     lines.append(f"Source songs without a match: {len(plan.unmatched)} (see {unmatched}{hint})")
     status = Counter(u["status"] for u in plan.unmatched)
     if status[OTHER_FOUND]:

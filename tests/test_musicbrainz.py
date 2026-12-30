@@ -103,6 +103,13 @@ def test_when_it_is_down_the_song_is_not_written_off(web, tmp_path):
     assert len(web[1]) == musicbrainz.TRIES and not (tmp_path / "lookups.jsonl").exists()
 
 
+def test_a_refusal_names_musicbrainz_and_is_not_retried(web):
+    web[0]["artist"] = 403
+    with pytest.raises(SystemExit, match="MusicBrainz refused the request .status 403"):
+        MusicBrainz()(S())
+    assert len(web[1]) == 1
+
+
 def test_requests_are_a_second_apart(web, monkeypatch):
     waits = []
     monkeypatch.setattr(musicbrainz.time, "monotonic", lambda: 100.0)
@@ -112,8 +119,9 @@ def test_requests_are_a_second_apart(web, monkeypatch):
     assert waits[1] > 1
 
 
-def test_a_busy_answer_is_retried(web):
-    answers = iter([503, 503, {"artists": [VALE]}])
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_a_temporary_error_is_retried(web, status):
+    answers = iter([status, status, {"artists": [VALE]}])
     real = musicbrainz.requests.get
 
     def get(*a, **k):

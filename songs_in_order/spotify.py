@@ -38,7 +38,8 @@ MAX_RESULTS = 10      # the most /search returns per page since February 2026
 def client_id() -> str:
     cid = setting("SPOTIFY_CLIENT_ID")
     if not cid:
-        raise SystemExit("Set SPOTIFY_CLIENT_ID in .env (see the setup guide in README.md).")
+        raise SystemExit(f"Set SPOTIFY_CLIENT_ID in .env, in the folder you run commands from ({pathlib.Path.cwd()}). "
+                         "docs/your-library.md shows how, under Connect Spotify.")
     return cid
 
 

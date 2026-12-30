@@ -22,6 +22,7 @@ def fetch_dates(export: str, workdir: pathlib.Path) -> int:
     except ImportError:
         raise SystemExit('This step needs tidalapi: pip install "tidalapi>=0.8"')
     source, _ = load_export(export)
+    workdir.mkdir(parents=True, exist_ok=True)
     session_file = workdir / ".tidal_session.json"
     s = tidalapi.Session()
     if session_file.exists():

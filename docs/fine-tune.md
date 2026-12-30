@@ -1,6 +1,6 @@
 # Fine-tune your plan
 
-Optional changes to make before you run `apply`. Most end with running `plan` again, which never changes Spotify but does replace `removals.csv` and `additions.csv`, so review those files last. If you use more than one option, put them all in the same `plan` command. Back to the [README](../README.md).
+Optional changes to make before you run `apply`. Most end with running `plan` again, which never changes Spotify but does replace `removals.csv` and `additions.csv`, so review those files last. Put all the options you use in the same `plan` command: each run starts over, and `apply` doesn't take them. [Every option](#every-option) shows which command each one goes with. Back to the [README](../README.md).
 
 ## Which songs get a new date
 
@@ -34,7 +34,9 @@ Use this if you ran an earlier transfer or rebuild, or if `plan` found no transf
    songs-in-order plan --source my_export.json --since 2026-11-20
    ```
 
-**You should see:** `transfer detected from 2026-11-20`, and only songs added since then in `removals.csv`.
+**You should see:** `transfer taken to start 2026-11-20`, and only songs added since then in `removals.csv`.
+
+An earlier date makes more songs eligible for removal, so read `removals.csv` again. `--since` limits removals only. To protect older likes from new dates as well, add [`--keep-before`](#leave-older-likes-alone).
 
 ## Match a song by hand
 
@@ -89,7 +91,7 @@ If several artists share a name and your export has no link that MusicBrainz kno
 
 ## Get real like dates from TIDAL
 
-Soundiiz's TIDAL exports have no dates. This reads them with the community [tidalapi](https://github.com/tamland/python-tidal) library, which is unofficial and may break when TIDAL changes. [Connect Spotify](your-library.md#2-connect-spotify) first, which creates the folder this needs.
+Soundiiz's TIDAL exports have no dates. This reads them with the community [tidalapi](https://github.com/tamland/python-tidal) library, which is unofficial and may break when TIDAL changes.
 
 1. Run `pip install -e ".[tidal]"`
 2. Run `songs-in-order dates --source my_export.json` and approve the login link it shows.
@@ -97,7 +99,7 @@ Soundiiz's TIDAL exports have no dates. This reads them with the community [tida
 
 **You should see:** `Using like dates from songs-in-order-run/dates.csv (date adapter).`
 
-If you export from TIDAL again, repeat step 2: the dates are tied to the file's rows.
+If you export from TIDAL again, repeat step 2: the dates are tied to the file's rows, and old ones would land on the wrong songs. If you use `--workdir`, give the same folder to `dates` and `plan`. There is no demo of `dates`.
 
 ## Combine several exports
 
@@ -125,7 +127,7 @@ Every export needs like dates. If one of them is a TIDAL export without dates, [
 songs-in-order plan --source songs-in-order-run/plan.csv --source youtube.json --workdir songs-in-order-combined --since YYYY-MM-DD
 ```
 
-Replace `YYYY-MM-DD` with today's date, or the day of a transfer you made after that rebuild. Without `--since`, the earlier rebuild is taken for a transfer. Add `--workdir songs-in-order-combined` to `apply` and `verify` too. This works only if the export behind the earlier rebuild had dates.
+Replace `YYYY-MM-DD` with today's date, or the day of a transfer you made after that rebuild. Without `--since`, the earlier rebuild is taken for a transfer. Add `--workdir songs-in-order-combined` to `apply` and `verify` too. The Spotify login is kept in the folder, so you will be asked to approve it again. This works only if the export behind the earlier rebuild had dates.
 
 ## Use a YouTube Music export
 
@@ -135,15 +137,25 @@ These work, and Soundiiz includes the like dates. They have no ISRC (the recordi
 
 1. Run `songs-in-order plan --demo --source my_export.json --workdir songs-in-order-demo-mine`
 
-**You should see:** a plan for your songs against a pretend Spotify library.
+**You should see:** a plan for your songs against a pretend Spotify library. That library is made from the first export you use in a folder, so give each export a new `--workdir`.
 
-## Other options
+## Every option
 
-| Option | What it does |
-|---|---|
-| `--csv-tz Europe/Paris` | the time zone of the dates in a CSV export (UTC if you leave it out) |
-| `--leave-late-likes` | with `apply`, don't move songs you liked between runs. `verify` then reports songs out of place |
-| `--workdir FOLDER` | keep the plan, logs and login in another folder. Use the same one for every command in a rebuild |
-| `--yes` | skip the question before changes. Use with care |
+| Option | Goes with | What it does |
+|---|---|---|
+| `--source FILE` | `check`, `plan`, `dates` | your export. Repeat it to [combine several](#combine-several-exports), except with `dates` |
+| `--add-missing` | `plan` | [look up songs you haven't liked](your-library.md#3-plan-and-review-what-goes) on Spotify, and add them in order |
+| `--musicbrainz` | `plan` | for songs `--add-missing` can't find, [try the artist's other names](#find-artists-under-another-name). Needs `--add-missing`, and doesn't work with `--demo` |
+| `--keep-before YYYY-MM-DD` | `plan` | [leave older likes alone](#leave-older-likes-alone) |
+| `--since YYYY-MM-DD` | `plan` | the day of the transfer, when `plan` [finds none or the wrong one](#remove-copies-from-one-transfer-only) |
+| `--latest-like` | `check`, `plan` | place a song that is in the exports more than once at its latest like, not its first |
+| `--csv-tz Europe/Paris` | `check`, `plan` | the time zone of the dates in a CSV export (UTC if you leave it out). JSON exports don't need it |
+| `--dry-run` | `apply`, `plan`, `verify`, `auth` | read your real account and change nothing. With `apply`, it shows every change it would make |
+| `--leave-late-likes` | `apply` | don't move songs you liked between runs. `verify` then reports songs out of place |
+| `--yes` | `apply` | skip the question before changes. Use with care. `verify` still asks before it deletes files |
+| `--workdir FOLDER` | all | keep the plan, logs and login in another folder. Use the same one for every command in a rebuild |
+| `--demo` | all but `dates` | practice with made-up songs and a pretend Spotify. Not together with `--dry-run` |
+
+If you give `apply` an option that shapes the plan, it stops before changing anything. Other options that don't fit the command are ignored, with a `Note:` that says where they belong.
 
 For scripts: `apply` exits with code 75 when it stops at the daily limit.
