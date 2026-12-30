@@ -23,6 +23,7 @@ import requests
 
 from .backend import MAX_IDS, QuotaExceeded
 from .model import LikedTrack
+from .progress import progress
 from .settings import setting
 
 API = "https://api.spotify.com/v1"
@@ -134,11 +135,13 @@ class SpotifyBackend:
             wait = int(r.headers.get("Retry-After", "5"))
             if wait > SHORT_WAIT:
                 raise QuotaExceeded(wait)
-            time.sleep(wait + 1)
+            with progress.during(f"Spotify asked for a pause of {wait + 1} seconds", log=True):
+                time.sleep(wait + 1)
 
     def liked(self, stop_at: str | None = None) -> list[LikedTrack]:
         out, offset = [], 0
         while True:
+            progress.show(f"Reading Liked Songs, {offset} so far")
             r = self._call("GET", "/me/tracks", params={"limit": 50, "offset": offset})
             r.raise_for_status()
             items = r.json().get("items", [])
@@ -146,8 +149,10 @@ class SpotifyBackend:
                 if it.get("track") and it["track"].get("id"):
                     out.append(LikedTrack.from_api(it))
                     if stop_at and out[-1].id == stop_at:
+                        progress.clear()
                         return out
             if len(items) < 50:
+                progress.clear()
                 return out
             offset += 50
 

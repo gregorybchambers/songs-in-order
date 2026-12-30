@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass, field
 from .lookup import LENGTH, REMIX, SIMILAR, Answer
 from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, SAME_LENGTH, MatchResult, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
+from .progress import progress
 
 SAVES_PER_DAY = 700      # observed, not published by Spotify
 NEW_LIKE = "not liked yet"
@@ -167,9 +168,9 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
     index = {t.id: j for j, t in enumerate(liked)}
     used = {liked[j].id for j in m.keeper.values()} | set(overridden.values())
     new, repeats, misses = {}, {}, {}
-    for t in source:
-        if t.row in m.keeper or t.row in overridden or m.status(t.row) == REPEAT:
-            continue
+    todo = [t for t in source if t.row not in m.keeper and t.row not in overridden and m.status(t.row) != REPEAT]
+    for n, t in enumerate(todo, 1):
+        progress.show(f"Looking up song {n} of {len(todo)}, {len(new)} found so far", log=n % 10 == 1)
         answer = find(t)
         hit = answer.found
         if hit is None:
@@ -183,6 +184,7 @@ def find_missing(source: list[SourceTrack], liked: list[LikedTrack], m: MatchRes
                 m.role[index[hit.id]] = KEEP
             else:
                 new[t.row] = hit
+    progress.clear()
     return new, repeats, misses
 
 

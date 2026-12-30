@@ -16,11 +16,12 @@ import requests
 from . import __version__
 from .matching import artist_key, search_terms
 from .model import SourceTrack
+from .progress import progress
 from .settings import save_setting, setting
 
 API = "https://musicbrainz.org/ws/2"
 GAP = 1.1           # seconds between requests: MusicBrainz allows one per second
-TRIES = 30          # when it is busy it turns most requests away, and says to retry in a second
+PATIENCE = 60       # seconds to keep trying: when busy, it turns most requests away and says to retry in a second
 CHANNEL = re.compile(r"youtube\.com(/channel/[\w-]+)")
 
 
@@ -54,7 +55,8 @@ class MusicBrainz:
         name = search_terms("", t.artist)[1]
         key = t.artist_link, name
         if key not in self.known:
-            artist = self._by_link(t.artist_link) or self._by_name(name)
+            with progress.during("asking MusicBrainz about the artist"):
+                artist = self._by_link(t.artist_link) or self._by_name(name)
             self.known[key] = _names(artist) if artist else []
         return self.known[key]
 
@@ -79,10 +81,11 @@ class MusicBrainz:
         return same[0] if len(same) == 1 else None
 
     def _get(self, path: str, **params) -> dict:
-        for _ in range(TRIES):
+        give_up = time.monotonic() + PATIENCE
+        while True:
             time.sleep(max(0.0, self.last + GAP - time.monotonic()))
             try:
-                r = requests.get(f"{API}/{path}", params={**params, "fmt": "json"}, headers=self.headers, timeout=30)
+                r = requests.get(f"{API}/{path}", params={**params, "fmt": "json"}, headers=self.headers, timeout=15)
             except requests.RequestException:
                 r = None
             self.last = time.monotonic()
@@ -93,9 +96,12 @@ class MusicBrainz:
                     raise SystemExit(f"MusicBrainz refused the request (status {r.status_code}). Check MUSICBRAINZ_CONTACT in "
                                      ".env, or run the same command without --musicbrainz. What was found so far is saved.")
                 return r.json()
-            self.last += 1
-        raise SystemExit("MusicBrainz is too busy or can't be reached. What was found so far is saved: run the same command again later, "
-                         "or without --musicbrainz.")
+            left = give_up - time.monotonic()
+            if left <= 0:
+                raise SystemExit("MusicBrainz is too busy or can't be reached. What was found so far is saved: run the same "
+                                 "command again later, or without --musicbrainz.")
+            with progress.during(f"MusicBrainz is busy, trying again for up to {left:.0f} seconds"):
+                time.sleep(1)
 
 
 def _names(artist: dict) -> list[str]:

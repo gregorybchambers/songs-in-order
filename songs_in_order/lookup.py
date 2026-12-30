@@ -104,7 +104,6 @@ class Finder:
                     continue                        # missed by a narrower search: search again
                 found, near = (LikedTrack.from_dict(x) if x else None for x in (d["found"], d.get("near")))
                 self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""), d.get("score", 0))
-        self.searched = 0
 
     def __call__(self, t: SourceTrack) -> Answer:
         if t.spotify_id:                            # the export already names the track
@@ -119,9 +118,6 @@ class Finder:
                                            "near": near.to_dict() if near else None, "why": why, "score": score,
                                            "v": VERSION, "other_names": bool(self.other_names)}) + "\n")
             self.known[key] = answer
-            self.searched += 1
-            if self.searched % 50 == 0:
-                print(f"  looked up {self.searched} songs")
         return self.known[key]
 
     def _look_up(self, t: SourceTrack) -> Answer:

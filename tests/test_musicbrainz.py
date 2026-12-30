@@ -32,7 +32,9 @@ def web(monkeypatch, tmp_path):
     """Answers by path; records each request. An answer can be a status code."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MUSICBRAINZ_CONTACT", "me@example.com")
-    monkeypatch.setattr(musicbrainz.time, "sleep", lambda s: None)
+    clock = [100.0]                                         # time passes only when it sleeps
+    monkeypatch.setattr(musicbrainz.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(musicbrainz.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     answers, asked = {}, []
 
     def get(url, params, headers, timeout):
@@ -100,7 +102,7 @@ def test_when_it_is_down_the_song_is_not_written_off(web, tmp_path):
     web[0]["artist"] = 503
     with pytest.raises(SystemExit, match="too busy"):
         Finder(Spotify(), tmp_path, MusicBrainz())(S())
-    assert len(web[1]) == musicbrainz.TRIES and not (tmp_path / "lookups.jsonl").exists()
+    assert 50 < len(web[1]) <= musicbrainz.PATIENCE and not (tmp_path / "lookups.jsonl").exists()
 
 
 def test_a_refusal_names_musicbrainz_and_is_not_retried(web):

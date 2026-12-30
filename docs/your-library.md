@@ -57,6 +57,8 @@ Put every option you need in the same `plan` command. Each run starts over, so a
 
    This looks up every song you haven't liked on Spotify, usually one to ten searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
 
+   A line at the bottom counts the songs and names any wait, such as `Spotify asked for a pause`. If it hasn't changed for two minutes, press Ctrl+C and run the same command again. Songs already looked up are kept.
+
    If you only want to put the songs already in Liked Songs in order:
 
    ```sh

@@ -21,6 +21,7 @@ from .loader import describe, load_export
 from .lookup import Finder
 from .musicbrainz import MusicBrainz
 from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
+from .progress import progress
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
 
@@ -306,8 +307,11 @@ def main(argv=None) -> int:
     print(BANNER.format(v=__version__) + "\n")
     _check_options(ap, args)
     try:
-        return {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
-                "auth": cmd_auth, "dates": cmd_dates}[args.command](args, workdir)
+        try:
+            return {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
+                    "auth": cmd_auth, "dates": cmd_dates}[args.command](args, workdir)
+        finally:
+            progress.clear()                        # before any message about why it stopped
     except QuotaExceeded as e:
         when = "now (the demo fast-forwards the clock)" if args.demo else f"after {_resume_at(e.retry_after)}"
         print(f"Spotify's daily limit is reached before {args.command} could finish. Nothing changed.\n"

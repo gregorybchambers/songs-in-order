@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `plan` shows what it is doing on one line: Liked Songs read, songs looked up and found, and any wait for
+  Spotify or MusicBrainz. Before, it could be silent for many minutes. It also stops trying a MusicBrainz
+  that doesn't answer after about a minute per request.
 - `--since` and `--keep-before` accept only real dates. Before, a date like `11/20/2026` was compared as
   text with no warning, so `--since` could propose removals from before the transfer.
 - `plan` stops once a rebuild has started in that folder, and before it would replace a finished rebuild's
