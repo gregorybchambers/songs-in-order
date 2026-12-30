@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- First full rebuild of a real library, on December 29-30, 2026: two exports combined with
+  `--add-missing`, 1,018 re-saves and 10 new likes. It stopped at Spotify's daily limit after 584,
+  carried on the next day, and `verify` passed. There were no extra copies, so removals haven't been
+  run on a real library, nor has deleting the files after `verify`, which was added later.
 - Repeat `--source` to combine several exports into one order by like date. A song in more than
   one export is kept once, at its first like, or its latest with `--latest-like`. Every export
   needs dates; `dates.csv` is used for the one that has none.
@@ -31,6 +35,7 @@
 - `verify` offers to delete a finished rebuild's files once it passes, because Spotify's terms say to
   delete its data when it is no longer needed. It names every file, says what is lost, and asks every
   time, even with `--yes`; without a terminal it keeps them. `plan.csv` stays, for a later combined rebuild.
+- `SPOTIFY_REDIRECT_URI` is now read from `.env`. Before, it was ignored there.
 
 ## 0.1.0 (2026-12-12)
 
@@ -60,5 +65,5 @@ Known limits:
 - Spotify does not let apps set like dates: re-saved songs show the run date.
 - The daily limit is unpublished; about 700 saves a day was observed.
 - Writes use `PUT`/`DELETE /me/library` (Spotify's February 2026 API). Reads were
-  checked against a real library with `--dry-run`; a full real `apply` has not yet
-  been run with this release.
+  checked against a real library with `--dry-run`; a full real `apply` had not
+  been run when this was released (see Unreleased for the first one).

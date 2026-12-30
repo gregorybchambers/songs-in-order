@@ -15,7 +15,7 @@ It starts from wherever you are:
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates. There is no undo command either: you can like a removed song again, but it gets a new date too.
 
-**It's new.** Version 0.1.0 has been tested with the demo and in read-only mode on a real library. A full rebuild has not yet been run with it.
+**It's new.** One full rebuild of a real library has been run with it, in December 2026: 1,028 songs over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo's made-up songs.
 
 ## Before you start
 
@@ -31,7 +31,7 @@ It has been run on Mac and Linux. The Windows commands here are untested.
 
 - an export of your likes from your old service, as JSON or CSV. Soundiiz needs a [paid plan](https://soundiiz.com/pricing) for this: Premium was $5 for a month in December 2026
 - Spotify Premium, and about 15 minutes to set up access
-- a few days for a big library. Spotify limits how much an app can change, and stopped our test run after about 727 songs. At 700 a day, 2,000 songs take three days, with one command to run each day
+- a few days for a big library. Spotify limits how much an app can change, and stopped one of our runs after about 727 songs and another after 584. At that pace, 2,000 songs take three or four days, with one command to run each day
 
 **What it touches:** your Liked Songs, never your playlists. It saves the songs in your export, adds new ones only if you ask, and removes only what's left on a list you review. Some other likes can get a new date too: see [which songs get a new date](docs/fine-tune.md#which-songs-get-a-new-date). It runs on your computer and talks only to Spotify (and TIDAL, if you ask it to).
 
