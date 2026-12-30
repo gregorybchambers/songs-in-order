@@ -7,12 +7,11 @@ import argparse
 import dataclasses
 import datetime as dt
 import pathlib
-import sys
 
 import requests
 
 from . import __version__
-from .applier import EXIT_QUOTA, RunLog, _resume_at, apply_plan
+from .applier import EXIT_QUOTA, RunLog, apply_plan
 from .backend import QuotaExceeded
 from .cleanup import cleaned_up, finished, offer_cleanup
 from .combine import combine
@@ -199,8 +198,8 @@ def cmd_plan(args, workdir):
 
     def build():
         rows = [dataclasses.replace(t) for t in source]         # build_plan fills in missing dates
-        plan, _ = build_plan(rows, liked, since=args.since or "", overrides=overrides,
-                             keep_before=args.keep_before or "", find=find, latest=args.latest_like)
+        plan = build_plan(rows, liked, since=args.since or "", overrides=overrides,
+                          keep_before=args.keep_before or "", find=find, latest=args.latest_like)
         return plan, rows
 
     plan, rows = build()
@@ -274,10 +273,14 @@ def cmd_dates(args, workdir):
     return 0
 
 
+COMMANDS = {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify, "auth": cmd_auth,
+            "dates": cmd_dates}
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__, epilog=EXAMPLES,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["check", "plan", "apply", "verify", "auth", "dates"])
+    ap.add_argument("command", choices=COMMANDS)
     ap.add_argument("--source", action="append", metavar="FILE",
                     help="your export file (Soundiiz JSON or CSV); repeat it to combine several into one like order")
     ap.add_argument("--workdir", help=f"where plan and logs go (default ./{DEFAULT_WORKDIR}, demo ./{DEMO_WORKDIR})")
@@ -318,14 +321,12 @@ def main(argv=None) -> int:
     _check_options(ap, args)
     try:
         try:
-            return {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
-                    "auth": cmd_auth, "dates": cmd_dates}[args.command](args, workdir)
+            return COMMANDS[args.command](args, workdir)
         finally:
             progress.clear()                        # before any message about why it stopped
     except QuotaExceeded as e:
-        when = "now (the demo fast-forwards the clock)" if args.demo else f"after {_resume_at(e.retry_after)}"
         print(f"Spotify's daily limit is reached before {args.command} could finish. Nothing changed.\n"
-              f"Run it again {when}, with the same options.")
+              f"Run it again {e.when}, with the same options.")
         return EXIT_QUOTA
     except KeyboardInterrupt:
         print(f"\nStopped. {CARRY_ON[args.command] if args.command in CARRY_ON else 'Run it again when you are ready.'}")

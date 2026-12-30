@@ -55,3 +55,10 @@ def test_soundiiz_youtube_music_export_loads_without_isrc():
     assert rows[2].added == dt.datetime.fromtimestamp(1794000000, dt.timezone.utc)
     assert [r.track_id for r in rows] == ["zzDemoVid01", "zzDemoVid02", "zzDemoVid03"]
     assert rows[1].isrc == "" and rows[2].isrc == "" and rows[0].duration == 214
+
+
+def test_a_date_it_cannot_read_is_named(tmp_path):
+    path = tmp_path / "x.csv"
+    path.write_text("title,artist,isrc,addedDate\nSong,Mira Vale,Z1,12/25/2020\n")
+    with pytest.raises(SystemExit, match='"12/25/2020", the like date of "Song"'):
+        load_export(path)

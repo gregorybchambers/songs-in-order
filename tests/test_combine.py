@@ -72,7 +72,7 @@ def test_partly_dated_export_is_filled_and_undated_one_is_refused():
 def test_spotify_id_pairs_with_that_exact_like():
     liked = [LikedTrack("other", "2026-12-08T10:00:01Z", "Song", "Mira Vale", "Low Tide", "Z1", 200, True),
              LikedTrack("mine", "2026-12-08T10:00:00Z", "Song", "Mira Vale", "Elsewhere", "Z2", 260)]
-    plan, _ = build_plan([S(0, "Song", day(2020), spotify_id="mine")], liked, since="2027-01-01")
+    plan = build_plan([S(0, "Song", day(2020), spotify_id="mine")], liked, since="2027-01-01")
     assert [s.spotify_id for s in plan.saves] == ["mine"]
 
 

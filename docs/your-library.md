@@ -1,6 +1,6 @@
 # Rebuild your own library
 
-Five steps, from your export to a checked result, and how to undo. Do the [quick start](../README.md#quick-start-try-the-demo) first. You don't need to transfer your likes to Spotify beforehand. If you have started a transfer, let it finish.
+Six steps, from your export to a checked result and a clean folder, and how to undo. Do the [quick start](../README.md#quick-start-try-the-demo) first. You don't need to transfer your likes to Spotify beforehand. If you have started a transfer, let it finish.
 
 Each time you come back, open a terminal in the `songs-in-order` folder and run `source .venv/bin/activate` (on Windows, `.venv\Scripts\activate`).
 
@@ -87,9 +87,9 @@ Keep both files as CSV with commas, under the same name, with the first row as i
 
 ```
 Re-saves: 24 (each gets today's date; order is what's preserved)
-Removals proposed: 7 (6 extra copy of the same mix, 1 other version); transfer taken to start 2026-11-20 10:00 UTC. If that's wrong, run plan again with --since YYYY-MM-DD
+Removals proposed: 7 (extra copy of the same mix: 6, other version: 1); transfer taken to start 2026-11-20 10:00 UTC. If that's wrong, run plan again with --since YYYY-MM-DD
 Source songs without a match: 2 (see songs-in-order-demo/unmatched.csv; run plan with --add-missing to look for them on Spotify)
-Left as they are: 1 export songs (already liked before the cutoff, or the same track as another row; see songs-in-order-demo/kept.csv)
+Export songs left as they are: 1 (already liked before the cutoff, or the same track as another row; see songs-in-order-demo/kept.csv)
 Export songs accounted for: 24 of 24
 Untouched likes: 4
 ```

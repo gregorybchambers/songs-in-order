@@ -8,45 +8,48 @@ import json
 import pathlib
 from collections import Counter
 
+from .applier import late_likes
 from .backend import Backend
-from .model import UTC, LikedTrack
+from .model import UTC
 from .planner import Plan, Step
 
 
 def verify(plan: Plan, removals: list[Step], backend: Backend, workdir: pathlib.Path) -> tuple[bool, str]:
     liked = backend.liked()
     ids = [t.id for t in liked]
-    state = json.loads((workdir / "state.json").read_text()) if (workdir / "state.json").exists() else {}
-    late_ids = [t["id"] for t in reversed(state.get("late_likes", []))]     # oldest first
+    late = late_likes(workdir)
+    late_ids = [t["id"] for t in reversed(late)]                         # oldest first
     want = [s.spotify_id for s in plan.saves if s.spotify_id not in late_ids] + late_ids
     want.reverse()                                                       # newest first, like Liked Songs
     names = {s.spotify_id: f"{s.title} - {s.artist}" for s in plan.saves}
-    names.update({t["id"]: t["title"] for t in state.get("late_likes", [])})
+    names.update({t["id"]: f"{t['title']} - {t['artist']}" for t in late})
     out = [f"# songs-in-order verification ({dt.datetime.now(UTC):%Y-%m-%d %H:%M} UTC)", "",
            f"- Liked Songs now: {len(liked)}", f"- Planned re-saves: {len(plan.saves)}; late likes: {len(late_ids)}", ""]
 
-    top = [i for i in ids if i in set(want)][:len(want)]
-    bad = [(k, w, g) for k, (w, g) in enumerate(zip(want, top)) if w != g]
-    missing = [w for w in want if w not in ids]
-    out.append(f"## Order of the rebuilt songs: {'OK' if not bad and not missing else f'{len(bad)} out of place'}")
+    now, rebuilt = set(ids), set(want)
+    present, missing = [w for w in want if w in now], [w for w in want if w not in now]     # one gap moves no other song
+    found = [i for i in ids if i in rebuilt]
+    bad = [(k, w, g) for k, (w, g) in enumerate(zip(present, found), 1) if w != g]
+    out.append("## Order of the rebuilt songs: " + (f"{len(bad)} out of place" if bad else "OK")
+               + (f", {len(missing)} missing" if missing else ""))
     out += [f"- position {k}: expected {names.get(w, w)}, found {names.get(g, g)}" for k, w, g in bad[:25]]
     out += [f"- missing from Liked Songs: {names.get(m, m)}" for m in missing]
-    first_other = next((k for k, i in enumerate(ids) if i not in set(want)), len(ids))
-    if first_other < len(want) and not missing:
-        out.append(f"- note: {len([i for i in ids[:len(want)] if i not in set(want)])} other likes sit among the rebuilt songs")
+    others = [i for i in ids[:len(present)] if i not in rebuilt]
+    if others:
+        out.append(f"- note: {len(others)} other likes sit among the rebuilt songs")
     out.append("")
 
     snap_path = workdir / "snapshot.json"
     changed = []
     if snap_path.exists():
         before = {t["id"]: t["added_at"] for t in json.loads(snap_path.read_text())}
-        touched = set(want) | {s.spotify_id for s in removals}
+        touched = rebuilt | {s.spotify_id for s in removals}
         rest = [t for t in liked if t.id not in touched]
         changed = [t for t in rest if t.id in before and before[t.id] != t.added_at]
         out.append(f"## Untouched likes keep their dates: {len(rest) - len(changed)}/{len(rest)}")
         out += [f"- CHANGED {t.title} - {t.artist}: was {before[t.id]}, now {t.added_at}" for t in changed[:25]]
         out.append("")
-    still = [s for s in removals if s.spotify_id in set(ids)]
+    still = [s for s in removals if s.spotify_id in now]
     out.append(f"## Removed copies gone: {len(removals) - len(still)}/{len(removals)}")
     out += [f"- still liked: {s.title} - {s.artist} (liked again on purpose? then it stays)" for s in still[:25]]
     out.append("")

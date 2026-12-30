@@ -31,7 +31,7 @@ class Demo:
         self.export = self.w / "demo_export.json"
         self.export.write_text(json.dumps(builtin_export()))
         source, _ = load_export(str(self.export), None)
-        lib = fake_library(source, daily_limit=500)
+        lib = {**fake_library(source), "daily_limit": 500}
         # row 5 was missed by the transfer; row 9 became a Club Remix. Take their originals off Spotify
         for t in (source[5], source[9]):
             lib["catalog"] = {i: x for i, x in lib["catalog"].items() if (x["title"], x["artist"]) != (t.title, t.artist)}
