@@ -88,8 +88,10 @@ class MusicBrainz:
             self.last = time.monotonic()
             if r is not None and r.status_code == 404:
                 return {}
-            if r is not None and r.status_code != 503:        # 503: too fast, or busy
-                r.raise_for_status()
+            if r is not None and r.status_code != 429 and r.status_code < 500:    # those: too fast, busy or down
+                if not r.ok:
+                    raise SystemExit(f"MusicBrainz refused the request (status {r.status_code}). Check MUSICBRAINZ_CONTACT in "
+                                     ".env, or run the same command without --musicbrainz. What was found so far is saved.")
                 return r.json()
             self.last += 1
         raise SystemExit("MusicBrainz is too busy or can't be reached. What was found so far is saved: run the same command again later, "

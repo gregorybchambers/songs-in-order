@@ -36,6 +36,11 @@ def finished(plan: Plan, removals: list[Step], workdir: pathlib.Path) -> bool:
             and {s.spotify_id for s in removals} <= log.done("remove"))
 
 
+def cleaned_up(workdir: pathlib.Path) -> bool:
+    """Whether a finished rebuild's files were deleted here: of the plan, only plan.csv stays."""
+    return (workdir / "plan.csv").exists() and not (workdir / "plan.json").exists()
+
+
 def offer_cleanup(workdir: pathlib.Path) -> None:
     """Always asks: --yes doesn't cover this."""
     paths = [workdir / name for name in FILES if (workdir / name).exists()]

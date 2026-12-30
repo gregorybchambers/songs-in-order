@@ -3,6 +3,7 @@
 import csv
 import json
 import pathlib
+import re
 
 import pytest
 import requests
@@ -56,11 +57,16 @@ def test_other_misplaced_options_are_named_and_ignored(run, capsys):
     assert "does nothing" not in capsys.readouterr().out
 
 
-def test_every_listed_option_exists(capsys):
-    with pytest.raises(SystemExit):
-        main(["--help"])
-    text = capsys.readouterr().out
-    assert all(option in text for option in USED_BY)
+def test_the_docs_table_lists_every_option_with_its_commands():
+    text = (pathlib.Path(__file__).parents[1] / "docs" / "fine-tune.md").read_text(encoding="utf-8")
+    table = dict(re.findall(r"^\| `(--[\w-]+)[^|]*\| ([^|]+) \|", text.split("## Every option")[1], re.M))
+    options = {a.option_strings[-1] for a in cli._parser()._actions if a.option_strings} - {"--help", "--version"}
+    assert set(table) == options and set(USED_BY) <= options
+    assert {o: set(re.findall(r"`(\w+)`", table[o])) for o in USED_BY} == {o: set(c) for o, c in USED_BY.items()}
+
+
+def test_apply_stops_on_every_option_that_shapes_the_plan():
+    assert set(cli.CHANGES_THE_PLAN) == {"--csv-tz", "--latest-like", "--since", "--keep-before", "--add-missing", "--musicbrainz"}
 
 
 def test_dates_has_no_demo(stopped):

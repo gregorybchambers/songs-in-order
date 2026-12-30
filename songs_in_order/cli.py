@@ -13,7 +13,7 @@ import requests
 from . import __version__
 from .applier import EXIT_QUOTA, RunLog, _resume_at, apply_plan
 from .backend import QuotaExceeded
-from .cleanup import finished, offer_cleanup
+from .cleanup import cleaned_up, finished, offer_cleanup
 from .combine import combine
 from .model import iso, parse_iso
 from .demo import demo_export, init_demo
@@ -27,7 +27,8 @@ from .verify import verify
 DEFAULT_WORKDIR = "songs-in-order-run"
 DEMO_WORKDIR = "songs-in-order-demo"
 
-# options that do something only with some commands
+# The options that do something only with some commands. The checks and --help are built from this, and a
+# test compares it with the table in docs/fine-tune.md.
 USED_BY = {
     "--source": ("check", "plan", "dates"),
     "--csv-tz": ("check", "plan"),
@@ -35,12 +36,15 @@ USED_BY = {
     "--since": ("plan",),
     "--keep-before": ("plan",),
     "--add-missing": ("plan",),
+    "--musicbrainz": ("plan",),
     "--leave-late-likes": ("apply",),
+    "--yes": ("apply",),
     "--dry-run": ("apply", "plan", "verify", "auth"),
 }
-CHANGES_THE_PLAN = ("--csv-tz", "--latest-like", "--since", "--keep-before", "--add-missing")
+CHANGES_THE_PLAN = [o for o, commands in USED_BY.items()        # --source is only named and ignored: it can't change less
+                    if "plan" in commands and "apply" not in commands and o != "--source"]
 
-EXAMPLES = """\
+EXAMPLES = f"""\
 in order, for your own library (docs/your-library.md explains each step):
   songs-in-order check --source my_export.json
   songs-in-order auth
@@ -51,8 +55,9 @@ in order, for your own library (docs/your-library.md explains each step):
 
 to practice with made-up songs: plan --demo, apply --demo (twice), verify --demo
 
-Options that shape the plan (--add-missing, --since, --keep-before, --latest-like, --csv-tz) go with
-plan, all in one command. If you use --workdir, give the same folder to every command.
+These options shape the plan, so give them to plan, all in one command:
+  {" ".join(CHANGES_THE_PLAN)}
+If you use --workdir, give the same folder to every command.
 """
 
 CARRY_ON = {"apply": "Nothing is lost: run apply again to carry on from the next song.",
@@ -114,7 +119,7 @@ def _refuse_to_replan(args, workdir: pathlib.Path) -> None:
         raise SystemExit(f"A rebuild has already started in {workdir}/, so plan stopped and changed nothing. Songs already "
                          f"re-saved have new dates, and a new plan would mix them up.\n"
                          f"To finish that rebuild, run apply. To check it, run verify. {other}")
-    if (workdir / "plan.csv").exists() and not (workdir / "plan.json").exists():
+    if cleaned_up(workdir):
         raise SystemExit(f"{workdir / 'plan.csv'} is from a finished rebuild, and a new plan would replace it, so plan "
                          f"stopped. You need that file to combine another export later.\n{other}")
 
@@ -149,7 +154,7 @@ def _source(args, workdir: pathlib.Path):
 
 def _load_plan(workdir: pathlib.Path, own_folder: bool = False) -> Plan:
     p = workdir / "plan.json"
-    if not p.exists() and (workdir / "plan.csv").exists():
+    if cleaned_up(workdir):
         raise SystemExit(f"The rebuild in {workdir}/ is finished and its files were deleted, so there is nothing to "
                          "apply or verify.")
     if not p.exists():
@@ -258,7 +263,7 @@ def cmd_dates(args, workdir):
     return 0
 
 
-def main(argv=None) -> int:
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__, epilog=EXAMPLES,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "plan", "apply", "verify", "auth", "dates"])
@@ -266,24 +271,32 @@ def main(argv=None) -> int:
                     help="your export file (Soundiiz JSON or CSV); repeat it to combine several into one like order")
     ap.add_argument("--workdir", help=f"where plan and logs go (default ./{DEFAULT_WORKDIR}, demo ./{DEMO_WORKDIR})")
     ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify (not for dates)")
-    ap.add_argument("--dry-run", action="store_true", help="with apply: read your real account and print what would change, without changing it")
+    ap.add_argument("--dry-run", action="store_true", help="read your real account and change nothing. apply prints what it would change")
     ap.add_argument("--since", type=_day, metavar="YYYY-MM-DD",
-                    help="with plan: the day your transfer ran (UTC). Only likes added from then on can be proposed for "
+                    help="the day your transfer ran (UTC). Only likes added from then on can be proposed for "
                          "removal. Needed only when plan finds no transfer, or the wrong date")
     ap.add_argument("--keep-before", type=_day, metavar="YYYY-MM-DD",
-                    help="with plan: never re-save or remove likes added before this date. Use it when your export has "
+                    help="never re-save or remove likes added before this date. Use it when your export has "
                          "no like dates and you liked songs on Spotify before the transfer")
     ap.add_argument("--add-missing", action="store_true",
-                    help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
+                    help="look up export songs you haven't liked on Spotify, and add them in order")
     ap.add_argument("--musicbrainz", action="store_true",
-                    help="with plan --add-missing: for songs that aren't found, ask musicbrainz.org for the artist's other "
+                    help="needs --add-missing. For songs that aren't found, ask musicbrainz.org for the artist's other "
                          "names. Sends the artist's name and link from your export, and a contact address it asks you for once")
     ap.add_argument("--latest-like", action="store_true",
                     help="place a song you liked more than once, or in several exports, at its latest like, not its first")
-    ap.add_argument("--csv-tz", help="with check and plan: time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
-    ap.add_argument("--leave-late-likes", action="store_true", help="with apply: don't move songs liked between runs")
-    ap.add_argument("--yes", action="store_true", help="with apply: skip the confirmation prompt. verify always asks before it deletes files")
+    ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
+    ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
+    ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt. verify always asks before it deletes files")
     ap.add_argument("--version", action="version", version=__version__)
+    for a in ap._actions:
+        if commands := USED_BY.get(a.option_strings[-1] if a.option_strings else ""):
+            a.help = f"with {', '.join(commands)}: {a.help}"
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = _parser()
     args = ap.parse_args(argv)
     if args.demo and args.dry_run:
         ap.error("choose --demo or --dry-run, not both")

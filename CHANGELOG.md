@@ -10,6 +10,7 @@
   and `--help` says which command each one goes with.
 - `plan` warns when an export without dates would give older Spotify likes a new date, with the
   `--keep-before` to use. `check` says what to run next, and points out CSV dates without a time zone.
+- `--musicbrainz` tries again after any temporary error from MusicBrainz, not only when it is busy.
 - `apply --dry-run` no longer ends with `Done` as if songs had been saved. `verify` says when `apply` isn't
   finished. Ctrl+C, a lost connection, a damaged export and a review file saved with semicolons get an
   explanation in place of error text.

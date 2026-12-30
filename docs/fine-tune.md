@@ -145,11 +145,12 @@ These work, and Soundiiz includes the like dates. They have no ISRC (the recordi
 |---|---|---|
 | `--source FILE` | `check`, `plan`, `dates` | your export. Repeat it to [combine several](#combine-several-exports), except with `dates` |
 | `--add-missing` | `plan` | [look up songs you haven't liked](your-library.md#3-plan-and-review-what-goes) on Spotify, and add them in order |
+| `--musicbrainz` | `plan` | for songs `--add-missing` can't find, [try the artist's other names](#find-artists-under-another-name). Needs `--add-missing`, and doesn't work with `--demo` |
 | `--keep-before YYYY-MM-DD` | `plan` | [leave older likes alone](#leave-older-likes-alone) |
 | `--since YYYY-MM-DD` | `plan` | the day of the transfer, when `plan` [finds none or the wrong one](#remove-copies-from-one-transfer-only) |
 | `--latest-like` | `check`, `plan` | place a song that is in the exports more than once at its latest like, not its first |
 | `--csv-tz Europe/Paris` | `check`, `plan` | the time zone of the dates in a CSV export (UTC if you leave it out). JSON exports don't need it |
-| `--dry-run` | `apply` | show every change on your real account without making any |
+| `--dry-run` | `apply`, `plan`, `verify`, `auth` | read your real account and change nothing. With `apply`, it shows every change it would make |
 | `--leave-late-likes` | `apply` | don't move songs you liked between runs. `verify` then reports songs out of place |
 | `--yes` | `apply` | skip the question before changes. Use with care. `verify` still asks before it deletes files |
 | `--workdir FOLDER` | all | keep the plan, logs and login in another folder. Use the same one for every command in a rebuild |
