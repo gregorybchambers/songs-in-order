@@ -3,14 +3,34 @@
 ## Unreleased
 
 - Repeat `--source` to combine several exports into one order by like date. A song in more than
-  one export is kept once, at its first like, or its latest with `--latest-like`. Every export needs dates; `dates.csv` is used
-  for the one that has none.
+  one export is kept once, at its first like, or its latest with `--latest-like`. Every export
+  needs dates; `dates.csv` is used for the one that has none.
 - An earlier rebuild's `plan.csv` can be a source, and songs that name a Spotify id are paired
   with exactly that track.
-- `plan --add-missing`: no transfer to Spotify is needed first. Songs in the export that aren't
-  in Liked Songs are looked up on Spotify (ISRC, then title and artist) and added in their
-  place in the order. Review them in `additions.csv`. A plan stopped by the daily limit
-  carries on where it stopped. Tested offline only; not yet run against the real Spotify.
+- `plan --add-missing`: no transfer to Spotify is needed first. Songs in the export that aren't in
+  Liked Songs are looked up on Spotify (ISRC, then title and artist) and added in their place in
+  the order. Review them in `additions.csv`. A plan stopped by the daily limit carries on where it
+  stopped.
+- `--add-missing` finds more: two artists in one field (`A & B`), `ft.` credits outside brackets,
+  title and artist swapped, video-style titles (`Artist - Title` on another channel, `| Official
+  Video`), numbers in words or symbols (`Two Percent` is `2%`), and no separator between artist
+  and title. A song that differs only in length, by up to 25 seconds, is added, and
+  `additions.csv` shows the difference. With a bigger difference or another mix, nothing is added:
+  `unmatched.csv` names it (also when only the artist is missing but the title names a specific
+  remix, or the row holds just the remix and the song), and its rows can be used as
+  `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an earlier
+  version didn't find are searched again.
+- `unmatched.csv` shows when you liked each song and its length, and marks anything over 15
+  minutes as a possible full set or mix, to compare with an album or playlist on Spotify.
+- Every song in the export is now listed somewhere, and `plan` says if one isn't. `kept.csv` holds
+  the songs you had already liked before the cutoff, which keep their date.
+- `plan` counts the new songs you chose in `overrides.csv` on their own line.
+- Messages that name a file say which folder it is in.
+- A song on several rows is placed at the first like of all of them, or the latest with
+  `--latest-like`. Before, the most recent row, or the row already paired, set the date.
+- `verify` offers to delete a finished rebuild's files once it passes, because Spotify's terms say to
+  delete its data when it is no longer needed. It names every file, says what is lost, and asks every
+  time, even with `--yes`; without a terminal it keeps them. `plan.csv` stays, for a later combined rebuild.
 
 ## 0.1.0 (2026-12-12)
 

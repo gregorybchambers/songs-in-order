@@ -86,7 +86,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         if not snap.exists() and backend.writes:
             liked = backend.liked()
             snap.write_text(json.dumps([t.to_dict() for t in liked], indent=1), encoding="utf-8")
-            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap.name} (your undo list).")
+            print(f"Snapshot of {len(liked)} Liked Songs saved to {snap} (your undo list).")
 
         late = find_late_likes(backend, log, plan)
         planned = {s.spotify_id for s in plan.saves}
@@ -144,7 +144,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         return EXIT_QUOTA
     bad = [r for r in log.rows if r["status"] != "200" and r["spotify_id"] not in log.done(r["kind"])]
     if bad:
-        print(f"{len(bad)} actions failed (see run_log.csv); run apply again to retry them.")
+        print(f"{len(bad)} actions failed (see {workdir / 'run_log.csv'}); run apply again to retry them.")
         return 1
     print("Done. Run verify to check the result.")
     return 0
