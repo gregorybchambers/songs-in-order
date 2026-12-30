@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import pathlib
 import sys
@@ -20,6 +21,7 @@ from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
 from .musicbrainz import MusicBrainz
+from .near import ask
 from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .progress import progress
 from .tidal import apply_dates_file, fetch_dates
@@ -194,8 +196,16 @@ def cmd_plan(args, workdir):
         if other_names:
             print("For songs that aren't found, the artist's name and link in your export are sent to MusicBrainz.")
         find = Finder(backend, workdir, other_names)
-    plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
-                         keep_before=args.keep_before or "", find=find, latest=args.latest_like)
+
+    def build():
+        rows = [dataclasses.replace(t) for t in source]         # build_plan fills in missing dates
+        plan, _ = build_plan(rows, liked, since=args.since or "", overrides=overrides,
+                             keep_before=args.keep_before or "", find=find, latest=args.latest_like)
+        return plan, rows
+
+    plan, rows = build()
+    if find and ask(plan, rows, liked, workdir):
+        plan, _ = build()                           # with the new overrides; the lookups are kept
     write_plan_files(plan, workdir)
     print(summary(plan, workdir))
     print("\nNothing on Spotify changed. Before you run apply, look at:\n"

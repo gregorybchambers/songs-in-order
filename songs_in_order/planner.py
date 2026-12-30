@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 from .lookup import LENGTH, REMIX, SIMILAR, Answer
-from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, REPEAT, SAME_LENGTH, MatchResult, match
+from .matching import EXTRA, KEEP, NOT_LIKED, ONLY, OTHER, OTHER_LIKED, REPEAT, SAME_LENGTH, MatchResult, match
 from .model import LikedTrack, SourceTrack, iso, parse_iso
 from .progress import progress
 
@@ -77,6 +77,7 @@ class Plan:
     looked_up: bool = False        # songs without a match were searched for on Spotify
     kept: list = field(default_factory=list)      # export songs that need no save of their own, and why
     source_rows: int = 0           # how many songs the export has
+    latest: bool = False           # a song on several rows is placed at its latest like, not its first
     undated_older: int = 0         # order-only: re-saves of songs liked before the transfer, or of any like if none
 
     def to_json(self) -> str:
@@ -221,20 +222,37 @@ def _export_row(t: SourceTrack, really_dated: set) -> dict:
             "liked_at": iso(t.added) if t.row in really_dated else ""}
 
 
-def _unmatched_row(t: SourceTrack, status: str, saved: set, miss: Answer | None, really_dated: set) -> dict:
-    """status is NOT_LIKED or another reason of matching's; miss is the answer when the song was looked up."""
+def _other_liked(t: SourceTrack, liked: list[LikedTrack], m: MatchResult) -> tuple[LikedTrack, bool] | None:
+    """The nearest other version of the song in Liked Songs that no row uses, and whether it is the same mix."""
+    pairs = [p for p in m.pairs if p.row == t.row and m.role[p.liked] == OTHER]
+    best = min(pairs, key=lambda p: (not p.mix_same, p.dur_diff, not liked[p.liked].explicit), default=None)
+    return (liked[best.liked], best.mix_same) if best else None
+
+
+def _unmatched_row(t: SourceTrack, status: str, saved: set, miss: Answer | None, really_dated: set,
+                   other: tuple[LikedTrack, bool] | None) -> dict:
+    """status is NOT_LIKED or another reason of matching's; miss is the answer when the song was looked up;
+    other is _other_liked's."""
     if miss and status == NOT_LIKED:
         status = NOT_FOUND
     row = {**_export_row(t, really_dated), "status": status, "length": _clock(t.duration),
            "note": SET_NOTE if t.duration > LONG_SET else ""}
+    if miss and status == OTHER_LIKED and other:
+        version, same_mix = other
+        if same_mix or miss.why != LENGTH:
+            return {**row, **_suggestion(version)}
+        return {**row, "status": OTHER_FOUND, **_suggestion(miss.near)}     # the right mix beats a liked wrong one
     if status != NOT_FOUND or not miss.near:
         return row
     near = miss.near
     found = {REMIX: CHECK_ARTIST, SIMILAR: CHECK_TITLE}.get(miss.why, OTHER_FOUND)
     if near.id in saved and found == OTHER_FOUND:
         return {**row, "status": REPEAT}            # saved for another row already
-    return {**row, "status": found, "spotify_id": near.id, "on_spotify": f"{near.title} - {near.artist}",
-            "spotify_length": _clock(near.duration), "similarity": f"{miss.score}%" if miss.score else ""}
+    return {**row, "status": found, **_suggestion(near), "similarity": f"{miss.score}%" if miss.score else ""}
+
+
+def _suggestion(x: LikedTrack) -> dict:
+    return {"spotify_id": x.id, "on_spotify": f"{x.title} - {x.artist}", "spotify_length": _clock(x.duration)}
 
 
 def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = "",
@@ -308,7 +326,8 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     for s in removals + saves:
         n += 1
         s.step = n
-    unmatched = [_unmatched_row(t, REPEAT if t.row in repeats else m.status(t.row), seen, misses.get(t.row), really_dated)
+    unmatched = [_unmatched_row(t, REPEAT if t.row in repeats else m.status(t.row), seen, misses.get(t.row), really_dated,
+                                _other_liked(t, liked, m))
                  for t in source if t.row not in row_ids]
     touched = {s.spotify_id for s in saves} | {s.spotify_id for s in removals}
     liked_at = {t.id: t.added_at for t in liked}
@@ -316,7 +335,7 @@ def build_plan(source: list[SourceTrack], liked: list[LikedTrack], since: str = 
     plan = Plan("dated" if dated else "order-only", cutoff, since, saves, removals, unmatched,
                 untouched=sum(1 for t in liked if t.id not in touched),
                 created=iso(dt.datetime.now(dt.timezone.utc)), looked_up=find is not None,
-                kept=sorted(kept, key=lambda k: k["source_row"]), source_rows=len(source),
+                kept=sorted(kept, key=lambda k: k["source_row"]), source_rows=len(source), latest=latest,
                 undated_older=0 if dated or keep_before else older)
     return plan, m
 
