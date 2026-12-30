@@ -6,7 +6,7 @@
 
 Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. It has been tested with TIDAL and YouTube/YouTube Music. For other services, the `check` command tells you whether it can read the file.
+It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. It has been tested with TIDAL and YouTube/YouTube Music, via Soundiiz. For other services, the `check` command tells you whether it can read the file.
 
 It starts from wherever you are:
 
@@ -146,7 +146,7 @@ withdrawn at any time, and this tool may stop working without notice. Never post
 ## Credits
 
 Built moving a TIDAL library to Spotify, with Soundiiz handling the export and playlist transfer.
-Tested with TIDAL and YouTube/YouTube Music. Any service's export with an order or like dates can be the source.
+Tested with TIDAL and YouTube/YouTube Music, via Soundiiz. Any service's export with an order or like dates can be the source.
 
 ## Spotify end-user terms
 
