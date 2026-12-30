@@ -54,7 +54,7 @@ This uses made-up songs and a pretend Spotify, so nothing real can change.
    pip install -e .
    ```
 
-   A line starting `Successfully installed` means it worked. A notice about a new pip release is fine.
+   A line starting `Successfully installed` means it worked. A notice about a new pip release, or a box with `Please be careful with folders in your working directory`, is fine.
 
 3. See what would change:
 
