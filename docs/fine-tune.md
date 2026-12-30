@@ -40,9 +40,13 @@ An earlier date makes more songs eligible for removal, so read `removals.csv` ag
 
 ## Match a song by hand
 
-Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist and mix with a length at most 25 seconds off.
+Try [`--add-missing`](your-library.md#3-plan-and-review-what-goes) first, which looks for the song on Spotify. It accepts only the same recording, or the same title, artist and mix with a length at most 25 seconds off. For a song with only a near match, [it asks you](your-library.md#3-plan-and-review-what-goes).
 
-**Rows marked `ONLY_OTHER_VERSION_ON_SPOTIFY`** have the closest song already filled in: `on_spotify` names it, and `length` and `spotify_length` show how far apart they are. A music video is often longer than the song. To take these suggestions, save a copy of `unmatched.csv` as `overrides.csv` in the same folder, delete the row of any song you don't want, and run `plan` again. If you already have an `overrides.csv`, add the rows to it instead.
+**To change an answer**, delete the song's row from `overrides.csv` (yes) or `declined.csv` (no) in `songs-in-order-run/`, and run `plan` again. It asks about that song again.
+
+The same suggestions are in `unmatched.csv`, with the reason in `status`:
+
+**Rows marked `ONLY_OTHER_VERSION_ON_SPOTIFY` or `ONLY_OTHER_VERSION_LIKED`** have the closest song already filled in: `on_spotify` names it, and `length` and `spotify_length` show how far apart they are. A music video is often longer than the song. With `ONLY_OTHER_VERSION_LIKED`, it is already in your Liked Songs, and taking it moves it to this song's place. To take these suggestions without the questions, save a copy of `unmatched.csv` as `overrides.csv` in the same folder, delete the row of any song you don't want, and run `plan` again. If you already have an `overrides.csv`, add the rows to it instead.
 
 **Rows marked `SAME_REMIX_CHECK_ARTIST`** have the same title and the same named remix, but your export has no artist, or a channel name, to compare with. Check the artist in `on_spotify`, then take the suggestion the same way.
 

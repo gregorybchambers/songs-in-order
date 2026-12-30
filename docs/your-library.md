@@ -57,6 +57,19 @@ Put every option you need in the same `plan` command. Each run starts over, so a
 
    This looks up every song you haven't liked on Spotify, usually one to ten searches each. If it stops at the daily limit, run the same command again after the time it shows, and it carries on.
 
+   A line at the bottom counts the songs and names any wait, such as `Spotify asked for a pause`. If it hasn't changed for two minutes, press Ctrl+C and run the same command again. Songs already looked up are kept.
+
+   When the lookup is done, it asks about each song it left out that has a near match, such as another length or mix. It shows both versions, a link to listen, and the songs yours would go between:
+
+   | Type | What happens |
+   |---|---|
+   | `y` | The song joins the plan, at the place where you liked it. `apply` then saves it there with the rest |
+   | `n` | It is left out, and that match isn't offered again |
+   | Enter | It is left out for now. The next `plan` asks again |
+   | `q` | No more questions this time. Your answers so far are kept |
+
+   To change an answer later, see [Match a song by hand](fine-tune.md#match-a-song-by-hand).
+
    If you only want to put the songs already in Liked Songs in order:
 
    ```sh
@@ -68,7 +81,7 @@ Put every option you need in the same `plan` command. Each run starts over, so a
 4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. A number under `seconds_off` means Spotify's version is that much longer (+) or shorter (-), so check those first. **Delete the row of any song you don't want added**, and save the file.
 5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
-Keep both files as CSV with commas, under the same name, with the first row as it is. Edit them last. Running `plan` again replaces them, but never `overrides.csv`, where you match songs by hand.
+Keep both files as CSV with commas, under the same name, with the first row as it is. Edit them last. Running `plan` again replaces them, but never `overrides.csv` or `declined.csv`, which hold your answers and the songs you match by hand.
 
 **You should see:** a summary with lines like these, from the demo:
 
@@ -184,7 +197,8 @@ These are in `songs-in-order-run/`. After `verify` passes, it offers to delete a
 | `plan.csv` | every planned change, in order. Editing it does nothing. Kept when you delete the rest |
 | `additions.csv` | new songs that `--add-missing` will add. You edit this one |
 | `removals.csv` | songs to remove. You edit this one |
-| `overrides.csv` | matches you [chose by hand](fine-tune.md#match-a-song-by-hand), if you made this file |
+| `overrides.csv` | near matches you said yes to, and matches you [chose by hand](fine-tune.md#match-a-song-by-hand) |
+| `declined.csv` | near matches you said no to, so `plan` doesn't ask again |
 | `kept.csv` | songs in your export that were left as they are |
 | `unmatched.csv` | songs in your export that won't be saved, because no match was found |
 | `snapshot.json` | your likes before the rebuild, with their original dates |

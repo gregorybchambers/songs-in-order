@@ -24,6 +24,7 @@ FILES = {
     "kept.csv": "export songs that were left as they are",
     "unmatched.csv": "export songs that were not saved",
     "overrides.csv": "the matches you chose yourself",
+    "declined.csv": "the near matches you turned down",
     "lookups.jsonl": "what --add-missing found",
     "state.json": "songs you liked between runs",
     "verify_report.md": "the report above",

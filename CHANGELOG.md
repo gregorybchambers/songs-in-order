@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `plan --add-missing` asks in the terminal about each song it left out that has a near match on Spotify:
+  another length or mix, an unconfirmed artist or a similar title. A yes puts the song in the plan at the
+  place where you liked it, and is kept in `overrides.csv`. A no is kept in `declined.csv`. Where no one
+  can answer, such as in a script, nothing is asked and the suggestions are in `unmatched.csv` as before.
+- `unmatched.csv` also suggests another version that is already in Liked Songs, when the lookup finds no better one.
+- `plan` shows what it is doing on one line: Liked Songs read, songs looked up and found, and any wait for
+  Spotify or MusicBrainz. Before, it could be silent for many minutes. It also stops trying a MusicBrainz
+  that doesn't answer after about a minute per request.
 - `--since` and `--keep-before` accept only real dates. Before, a date like `11/20/2026` was compared as
   text with no warning, so `--since` could propose removals from before the transfer.
 - `plan` stops once a rebuild has started in that folder, and before it would replace a finished rebuild's

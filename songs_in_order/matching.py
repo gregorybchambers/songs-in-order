@@ -27,6 +27,7 @@ SAME_LENGTH = 3     # seconds two copies of one recording may differ
 
 KEEP, EXTRA, OTHER, ONLY = "KEEP", "EXTRA_COPY_SAME_MIX", "OTHER_VERSION", "SPOTIFY_ONLY"
 REPEAT, NOT_LIKED = "COPY_USED_BY_REPEAT_ROW", "NOT_LIKED_ON_SPOTIFY"     # why a source row has no keeper
+OTHER_LIKED = "ONLY_OTHER_VERSION_LIKED"
 
 
 LETTERS = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l", "Ł": "L",
@@ -158,7 +159,7 @@ class MatchResult:
         if any(p.good for p in mine):
             return REPEAT
         if mine:
-            return "ONLY_OTHER_VERSION_LIKED"
+            return OTHER_LIKED
         return NOT_LIKED
 
 
