@@ -121,6 +121,8 @@ Add `--demo` to `check`, `plan`, `apply` or `verify` to practice.
 
 Options that decide what changes, such as `--add-missing`, go with `plan`, all in one command. `apply` then follows that plan. See [every option, and the command it goes with](docs/fine-tune.md#every-option), or run `songs-in-order --help`.
 
+**Still missing songs?** Spotify may list the artist under another name, such as an older one or one in another alphabet. Add `--musicbrainz` to `plan --add-missing`, and for each song it can't find, it asks [MusicBrainz](https://musicbrainz.org), a free music database, for the artist's other names and searches Spotify again. It is off unless you add it. It sends MusicBrainz the artist's name and link from your export, and an email address or web page that `plan` asks you for once. No song titles are sent, and nothing from Spotify. See [Find artists under another name](docs/fine-tune.md#find-artists-under-another-name).
+
 Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You review two of them, `removals.csv` and `additions.csv`, before `apply`. [What each file is for](docs/your-library.md#your-files).
 
 ## When something goes wrong
