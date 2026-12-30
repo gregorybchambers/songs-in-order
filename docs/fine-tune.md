@@ -65,6 +65,28 @@ For any other song:
 
 To protect a second version from removal as well, add a `keep_also` column and put `yes` on that version's row.
 
+## Find artists under another name
+
+Use this if songs are in `unmatched.csv` because Spotify lists the artist under another name, such as an older name or one in another alphabet. For each song `--add-missing` can't find, it asks [MusicBrainz](https://musicbrainz.org), a free music database, for the artist's other names, and searches Spotify again.
+
+**What is sent to MusicBrainz:** the artist's name and link from your export, and the contact below. No song titles, and nothing from Spotify.
+
+1. Run `plan` with both options:
+
+   ```sh
+   songs-in-order plan --source my_export.json --add-missing --musicbrainz
+   ```
+
+   Every song that wasn't found before is searched again, so this takes longer and uses more of Spotify's daily limit.
+
+2. The first time, it asks for your email address or a web page, because MusicBrainz wants a way to reach whoever is calling. The answer is saved in `.env` as `MUSICBRAINZ_CONTACT`. Change it there if you need to.
+
+**You should see:** the songs it found in `additions.csv`. Compare the artist with the one under `in_export` before you run `apply`.
+
+**`MusicBrainz is too busy`:** this happens at times. Run the same command again, and it carries on.
+
+If several artists share a name and your export has no link that MusicBrainz knows, it doesn't guess.
+
 ## Get real like dates from TIDAL
 
 Soundiiz's TIDAL exports have no dates. This reads them with the community [tidalapi](https://github.com/tamland/python-tidal) library, which is unofficial and may break when TIDAL changes. [Connect Spotify](your-library.md#2-connect-spotify) first, which creates the folder this needs.

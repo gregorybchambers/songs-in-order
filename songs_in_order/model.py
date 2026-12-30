@@ -21,6 +21,7 @@ class SourceTrack:
     track_id: str = ""         # id on the source service
     added: dt.datetime | None = None   # real like date (UTC), when known
     spotify_id: str = ""       # when the export names the exact Spotify track
+    artist_link: str = ""      # the artist's page on the source service
 
 
 @dataclass

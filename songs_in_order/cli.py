@@ -16,6 +16,7 @@ from .combine import combine
 from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
+from .musicbrainz import MusicBrainz
 from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
@@ -100,7 +101,10 @@ def cmd_plan(args, workdir):
     find = None
     if args.add_missing:
         print("Looking up songs that aren't in Liked Songs yet. If this stops, run the same command to carry on.")
-        find = Finder(backend, workdir)
+        other_names = MusicBrainz() if args.musicbrainz else None
+        if other_names:
+            print("For songs that aren't found, the artist's name and link in your export are sent to MusicBrainz.")
+        find = Finder(backend, workdir, other_names)
     plan, _ = build_plan(source, liked, since=args.since or "", overrides=overrides,
                          keep_before=args.keep_before or "", find=find, latest=args.latest_like)
     write_plan_files(plan, workdir)
@@ -171,6 +175,9 @@ def main(argv=None) -> int:
     ap.add_argument("--keep-before", help="never re-save or remove likes added before this date (YYYY-MM-DD)")
     ap.add_argument("--add-missing", action="store_true",
                     help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
+    ap.add_argument("--musicbrainz", action="store_true",
+                    help="with plan --add-missing: for songs that aren't found, ask musicbrainz.org for the artist's other "
+                         "names. Sends the artist's name and link from your export, and a contact address it asks you for once")
     ap.add_argument("--latest-like", action="store_true",
                     help="place a song you liked more than once, or in several exports, at its latest like, not its first")
     ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
@@ -180,6 +187,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.demo and args.dry_run:
         ap.error("choose --demo or --dry-run, not both")
+    if args.musicbrainz and (args.demo or not args.add_missing):
+        ap.error("--musicbrainz goes with plan --add-missing, and not with --demo, which stays offline")
     workdir = pathlib.Path(args.workdir or (DEMO_WORKDIR if args.demo else DEFAULT_WORKDIR))
     print(BANNER.format(v=__version__) + "\n")
     try:

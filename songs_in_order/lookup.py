@@ -10,6 +10,8 @@ rejected result (same title and artist, another mix or a longer difference) is k
 user to judge. Failing that, so is the most similar title by the same artist, with a score.
 Answers are kept in <workdir>/lookups.jsonl: a plan stopped by the daily limit or Ctrl-C
 carries on from the next song. Delete that file to search again from scratch.
+With other_names (--musicbrainz), a song that isn't found is searched for once more under the artist's
+other names, by the same rules.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ import difflib
 import json
 import pathlib
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from typing import NamedTuple
 
@@ -72,7 +75,7 @@ def readings(t: SourceTrack) -> list[SourceTrack]:
     left, *right = DASH.split(title, maxsplit=1)
     if right and not artist_set(left) & artist_set(t.artist) and not MIXWORDS.search(norm(DASH.split(right[0])[0].split("(")[0])):
         out.append(replace(t, title=right[0], artist=left))
-    if not right:
+    if not right and ";" not in t.artist:            # a list of artists isn't a title
         out.append(replace(t, title=t.artist, artist=title))
     return [r for r in out if comparable(r)]
 
@@ -85,8 +88,10 @@ class Answer(NamedTuple):
 
 
 class Finder:
-    def __init__(self, backend: Backend, workdir: pathlib.Path):
+    def __init__(self, backend: Backend, workdir: pathlib.Path,
+                 other_names: Callable[[SourceTrack], list[str]] | None = None):
         self.backend = backend
+        self.other_names = other_names
         self.path = workdir / "lookups.jsonl"
         self.known = {}         # key -> Answer
         if self.path.exists():
@@ -95,8 +100,8 @@ class Finder:
                     d = json.loads(line)
                 except ValueError:
                     continue                        # cut off while writing: that song is searched again
-                if not d["found"] and d.get("v") != VERSION:
-                    continue
+                if not d["found"] and (d.get("v") != VERSION or self.other_names and not d.get("other_names")):
+                    continue                        # missed by a narrower search: search again
                 found, near = (LikedTrack.from_dict(x) if x else None for x in (d["found"], d.get("near")))
                 self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""), d.get("score", 0))
         self.searched = 0
@@ -106,18 +111,29 @@ class Finder:
             return Answer(LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration))
         key = _key(t)
         if key not in self.known:
-            found, near, why, score = answer = self._search(t)
+            found, near, why, score = answer = self._look_up(t)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.path, "a", encoding="utf-8") as f:
                 # the leading newline ends a line that an interrupted run left unfinished
                 f.write("\n" + json.dumps({"key": key, "found": found.to_dict() if found else None,
                                            "near": near.to_dict() if near else None, "why": why, "score": score,
-                                           "v": VERSION}) + "\n")
+                                           "v": VERSION, "other_names": bool(self.other_names)}) + "\n")
             self.known[key] = answer
             self.searched += 1
             if self.searched % 50 == 0:
                 print(f"  looked up {self.searched} songs")
         return self.known[key]
+
+    def _look_up(self, t: SourceTrack) -> Answer:
+        answer = self._search(t)
+        if answer.found or not self.other_names or not title_parts(t.title)[0]:
+            return answer
+        names = self.other_names(t)
+        if not names:
+            return answer
+        listed = "; ".join(re.sub("[,;]", " ", n) for n in [*names, t.artist])
+        again = self._search(replace(t, artist=listed, isrc=""))
+        return answer if answer.near and not again.found else again
 
     def _search(self, t: SourceTrack) -> Answer:
         if t.isrc:
