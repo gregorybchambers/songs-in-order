@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-30)
+
+First public release. Unofficial and provided as is, without warranty; not affiliated with
+Spotify, Soundiiz or any other music service.
+
+New since 0.1.0: likes can go to Spotify without a transfer first, several exports can be combined into
+one order, and more songs are found. `plan` asks about near matches, and `verify` offers to delete a
+finished rebuild's files.
 
 - `plan --add-missing` asks in the terminal about each song it left out that has a near match on Spotify:
   another length or mix, an unconfirmed artist or a similar title. A yes puts the song in the plan at the
@@ -26,6 +33,8 @@
   `--add-missing`, 1,018 re-saves and 10 new likes. It stopped at Spotify's daily limit after 584,
   carried on the next day, and `verify` passed. There were no extra copies, so removals haven't been
   run on a real library, nor has deleting the files after `verify`, which was added later.
+  The wider matching of names and symbols, `--musicbrainz` and the questions about near matches also came
+  later. `plan` has been run with them on a real library, but no rebuild has been finished with them yet.
 - Repeat `--source` to combine several exports into one order by like date. A song in more than
   one export is kept once, at its first like, or its latest with `--latest-like`. Every export
   needs dates; `dates.csv` is used for the one that has none.
@@ -69,8 +78,7 @@
 
 ## 0.1.0 (2026-12-12)
 
-First public release. Unofficial and provided as is, without warranty; not affiliated with
-Spotify, Soundiiz or any other music service.
+First version, never published as a release.
 
 - `check`: validate a Soundiiz JSON or CSV export offline (columns, ISRC and date coverage,
   oldest and newest like date).
@@ -96,4 +104,4 @@ Known limits:
 - The daily limit is unpublished; about 700 saves a day was observed.
 - Writes use `PUT`/`DELETE /me/library` (Spotify's February 2026 API). Reads were
   checked against a real library with `--dry-run`; a full real `apply` had not
-  been run when this was released (see Unreleased for the first one).
+  been run with this version (see 0.2.0 for the first one).
