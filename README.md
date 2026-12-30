@@ -6,7 +6,7 @@
 
 Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. TIDAL and YouTube Music exports have been tried. For others, the `check` command tells you whether it can read the file.
+It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. It has been tested with TIDAL and YouTube/YouTube Music. For other services, the `check` command tells you whether it can read the file.
 
 It starts from wherever you are:
 
@@ -15,7 +15,7 @@ It starts from wherever you are:
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates. There is no undo command either: you can like a removed song again, but it gets a new date too.
 
-**It's new.** One full rebuild of a real library has been run with it, in December 2026: 1,028 songs over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo's made-up songs.
+**It's new.** One full rebuild of a real library has been run with it, in December 2026: 1,028 songs, from TIDAL and YouTube Music combined, over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo's made-up songs.
 
 ## Before you start
 
@@ -145,8 +145,8 @@ withdrawn at any time, and this tool may stop working without notice. Never post
 
 ## Credits
 
-Built and tested moving a TIDAL library to Spotify, with Soundiiz handling the export and
-playlist transfer. Any service's export with an order or like dates can be the source.
+Built moving a TIDAL library to Spotify, with Soundiiz handling the export and playlist transfer.
+Tested with TIDAL and YouTube/YouTube Music. Any service's export with an order or like dates can be the source.
 
 ## Spotify end-user terms
 
