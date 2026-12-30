@@ -6,7 +6,7 @@
 
 Puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.
 
-It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. TIDAL and YouTube Music exports have been tried. For others, the `check` command tells you whether it can read the file.
+It works from an export: a file listing your old likes. You can make one with [Soundiiz](https://soundiiz.com), a website that moves music between services. It has been tested with TIDAL and YouTube/YouTube Music, via Soundiiz. For other services, the `check` command tells you whether it can read the file.
 
 It starts from wherever you are:
 
@@ -15,7 +15,7 @@ It starts from wherever you are:
 
 **It can't bring back your original like dates.** Spotify stamps every re-saved song with the day you run this. You get the order back, not the dates. There is no undo command either: you can like a removed song again, but it gets a new date too.
 
-**It's new.** One full rebuild of a real library has been run with it, in December 2026: 1,028 songs over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo's made-up songs.
+**It's new.** One full rebuild of a real library has been run with it, in December 2026: 1,028 songs, from TIDAL and YouTube Music combined, over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo's made-up songs.
 
 ## Before you start
 
@@ -121,6 +121,8 @@ Add `--demo` to `check`, `plan`, `apply` or `verify` to practice.
 
 Options that decide what changes, such as `--add-missing`, go with `plan`, all in one command. `apply` then follows that plan. See [every option, and the command it goes with](docs/fine-tune.md#every-option), or run `songs-in-order --help`.
 
+**Still missing songs?** Spotify may list the artist under another name, such as an older one or one in another alphabet. Add `--musicbrainz` to `plan --add-missing`, and for each song it can't find, it asks [MusicBrainz](https://musicbrainz.org), a free music database, for the artist's other names and searches Spotify again. It is off unless you add it. It sends MusicBrainz the artist's name and link from your export, and an email address or web page that `plan` asks you for once. No song titles are sent, and nothing from Spotify. See [Find artists under another name](docs/fine-tune.md#find-artists-under-another-name).
+
 Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You review two of them, `removals.csv` and `additions.csv`, before `apply`. [What each file is for](docs/your-library.md#your-files).
 
 ## When something goes wrong
@@ -143,8 +145,8 @@ withdrawn at any time, and this tool may stop working without notice. Never post
 
 ## Credits
 
-Built and tested moving a TIDAL library to Spotify, with Soundiiz handling the export and
-playlist transfer. Any service's export with an order or like dates can be the source.
+Built moving a TIDAL library to Spotify, with Soundiiz handling the export and playlist transfer.
+Tested with TIDAL and YouTube/YouTube Music, via Soundiiz. Any service's export with an order or like dates can be the source.
 
 ## Spotify end-user terms
 

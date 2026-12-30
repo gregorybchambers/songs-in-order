@@ -77,7 +77,7 @@ Put every option you need in the same `plan` command. Each run starts over, so a
    ```
 
 2. Check the order. `First saves (oldest)` should name your oldest likes, and `Last saves (newest)` your latest. If they are the wrong way round, export again with the newest like first.
-3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. `liked_at` (in UTC) and `length` help you recognize them. If you want to [match some by hand](fine-tune.md#match-a-song-by-hand), do it now and run `plan` again before steps 4 and 5.
+3. Look at `songs-in-order-run/unmatched.csv` for songs that won't be saved because no match was found. `liked_at` (in UTC) and `length` help you recognize them. If the artist may have another name on Spotify, [look it up with `--musicbrainz`](fine-tune.md#find-artists-under-another-name). If you want to [match some by hand](fine-tune.md#match-a-song-by-hand), do it now and run `plan` again before steps 4 and 5.
 4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. A number under `seconds_off` means Spotify's version is that much longer (+) or shorter (-), so check those first. **Delete the row of any song you don't want added**, and save the file.
 5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
