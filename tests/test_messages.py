@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What the screen says when an option is misplaced or a file or folder isn't what a command expects."""
-import csv
 import json
 import pathlib
 import re

@@ -16,7 +16,7 @@ from .loader import load_export
 from .model import iso, parse_iso
 
 
-def fetch_dates(export: str, workdir: pathlib.Path) -> int:
+def fetch_dates(export: str, workdir: pathlib.Path) -> None:
     try:
         import tidalapi
     except ImportError:
@@ -25,10 +25,9 @@ def fetch_dates(export: str, workdir: pathlib.Path) -> int:
     workdir.mkdir(parents=True, exist_ok=True)
     session_file = workdir / ".tidal_session.json"
     s = tidalapi.Session()
-    if session_file.exists():
-        s.load_session_from_file(session_file)
-    if not s.check_login():
-        s.login_session_file(session_file)        # prints a link.tidal.com URL and waits for approval
+    if not s.login_session_file(session_file):    # the saved login, else prints a link.tidal.com URL and waits
+        raise SystemExit("TIDAL login failed. Run dates again to retry.")
+    session_file.chmod(0o600)                     # it holds the login
     dates, offset = {}, 0
     path = f"users/{s.user.id}/favorites/tracks"
     while True:
@@ -52,7 +51,6 @@ def fetch_dates(export: str, workdir: pathlib.Path) -> int:
     print(f"TIDAL favorites read: {len(dates)}; dated {found} of {len(source)} export rows "
           f"(the rest are no longer favorited and get a date between their neighbours).\n"
           f"Dates saved to {workdir / 'dates.csv'}. plan uses them from there.")
-    return found
 
 
 def apply_dates_file(source, workdir: pathlib.Path) -> int:

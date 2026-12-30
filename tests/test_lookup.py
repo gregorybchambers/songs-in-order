@@ -138,7 +138,7 @@ def test_a_close_length_is_added_and_shown(tmp_path):
     hits = {"Song": [T("mix", "Song (Live)"), T("far", "Song", dur=240), T("ok", "Song", dur=220)],
             "Two (Club Remix)": [], "Two Club Remix": [T("vague", "Two (Remix)", dur=215)]}
     f = Finder(Search(by_title=hits), tmp_path)
-    plan, _ = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f)
+    plan = build_plan([S(0, "Song"), S(1, "Two (Club Remix)")], [], find=f)
     assert [s.spotify_id for s in plan.saves] == ["ok"]    # a vaguer mix name isn't enough when the length is off
     assert "1 of them are longer or shorter" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
@@ -149,7 +149,7 @@ def test_a_close_length_is_added_and_shown(tmp_path):
 
 def test_long_sets_are_marked_with_their_length(tmp_path):
     src = [S(0, "Live at the Pier", dur=4210), S(1, "Song", dur=900), S(2, "Mystery", dur=0)]
-    plan, _ = build_plan(src, [], find=finds(lambda t: None))
+    plan = build_plan(src, [], find=finds(lambda t: None))
     assert "1 of them run over 15 minutes" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
@@ -166,7 +166,7 @@ def test_a_named_remix_without_its_artist_is_suggested_not_added(tmp_path, title
             return [T("no", "Song"), T("other", "Song (Pell Remix)"), T("ok", "Song - Ada Quill Remix")] if set(
                 words.lower().split()) == {"song", "ada", "quill", "remix"} else []
     f = Finder(Catalog(), tmp_path)
-    plan, _ = build_plan([S(0, title, artist=artist)], [], find=f)
+    plan = build_plan([S(0, title, artist=artist)], [], find=f)
     assert plan.saves == []
     assert [(u["status"], u["spotify_id"]) for u in plan.unmatched] == [("SAME_REMIX_CHECK_ARTIST", "ok")]
     assert "1 of them have the same title and named remix" in summary(plan, tmp_path)
@@ -200,7 +200,7 @@ def test_every_export_row_is_listed_somewhere(tmp_path):
     liked = [T("l", "Liked", added="2026-11-20T10:00:00Z"), T("old", "2%", artist=band, added="2014-03-01T10:00:00Z")]
     hits = {0: T("n", "New"), 1: T("old", "2%", artist=band)}
     (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n4,h\n5,h\n")
-    plan, _ = build_plan(src, liked, overrides=tmp_path / "overrides.csv", keep_before="2016-05-12",
+    plan = build_plan(src, liked, overrides=tmp_path / "overrides.csv", keep_before="2016-05-12",
                          find=finds(lambda t: hits.get(t.row)))
     assert "old" not in [s.spotify_id for s in plan.saves]                    # a like from before the cutoff is left alone
     write_plan_files(plan, tmp_path)
@@ -215,7 +215,7 @@ def test_every_export_row_is_listed_somewhere(tmp_path):
 
 def test_songs_chosen_by_hand_are_counted(tmp_path):
     (tmp_path / "overrides.csv").write_text("source_row,spotify_id\n0,a\n")
-    plan, _ = build_plan([S(0, "Song")], [], overrides=tmp_path / "overrides.csv")
+    plan = build_plan([S(0, "Song")], [], overrides=tmp_path / "overrides.csv")
     text = summary(plan, tmp_path)
     assert "Re-saves: 0 " in text and f"New likes you chose: 1 (from {tmp_path}/overrides.csv)" in text
 
@@ -225,7 +225,7 @@ def test_a_row_with_only_the_remix_and_the_song(tmp_path):
     b = Search(by_title={"Brønsted Remix Paper Lanterns": hits, "Club Remix Paper Lanterns": [T("x", "Paper Lanterns - Club Remix")]})
     f = Finder(b, tmp_path)
     src = [S(0, "Brønsted Remix", artist="Paper Lanterns"), S(1, "Club Remix", artist="Paper Lanterns")]
-    plan, _ = build_plan(src, [], find=f)
+    plan = build_plan(src, [], find=f)
     assert plan.saves == []
     assert [(u["status"], u.get("spotify_id")) for u in plan.unmatched] == [
         ("SAME_REMIX_CHECK_ARTIST", "ok"), ("NOT_FOUND_ON_SPOTIFY", None)]
@@ -248,7 +248,7 @@ def test_a_similar_title_is_suggested_with_a_score_not_added(tmp_path, title, th
         def search(self, **k):
             return [T("no", "Static Bloom"), T("ok", theirs), T("other", title, artist="Someone Else")]
     for backend in (Everything(), Search()):               # the second run has only the saved answers
-        plan, _ = build_plan([S(0, title)], [], find=Finder(backend, tmp_path))
+        plan = build_plan([S(0, title)], [], find=Finder(backend, tmp_path))
         [u] = plan.unmatched
         assert plan.saves == [] and (u["status"], u["spotify_id"]) == ("SIMILAR_TITLE_CHECK_IT", "ok")
         assert 80 <= int(u["similarity"].rstrip("%")) <= 100
@@ -274,17 +274,17 @@ def test_an_empty_artist_can_be_in_the_title(tmp_path):
 
 def test_unmatched_has_the_like_date_and_still_works_as_overrides(tmp_path):
     src = [S(0, "A", added=D(2024)), S(1, "B"), S(2, "C", added=D(2020))]
-    write_plan_files(build_plan(src, [], find=finds(lambda t: None, lambda t: T(f"id{t.row}", t.title, dur=300), LENGTH))[0], tmp_path)
+    write_plan_files(build_plan(src, [], find=finds(lambda t: None, lambda t: T(f"id{t.row}", t.title, dur=300), LENGTH)), tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "unmatched.csv")))
     assert [r["liked_at"] for r in rows] == ["2024-01-01T00:00:00Z", "", "2020-01-01T00:00:00Z"]
-    plan, _ = build_plan(src, [], overrides=tmp_path / "unmatched.csv")
+    plan = build_plan(src, [], overrides=tmp_path / "unmatched.csv")
     assert [s.spotify_id for s in plan.saves] == ["id2", "id1", "id0"] and plan.unmatched == []
 
 
 def test_overrides_for_rows_that_moved_are_refused(tmp_path):
     p = tmp_path / "overrides.csv"
     p.write_text("source_row,title,spotify_id\n0,Song,a\n")
-    assert [s.spotify_id for s in build_plan([S(0, "Song")], [], overrides=p)[0].saves] == ["a"]
+    assert [s.spotify_id for s in build_plan([S(0, "Song")], [], overrides=p).saves] == ["a"]
     with pytest.raises(SystemExit, match="no longer"):
         build_plan([S(0, "Another"), S(1, "Song")], [], overrides=p)
 
@@ -293,7 +293,7 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     b = Search(by_title={"Song": [T("live", "Song (Live)"), T("far", "Song", dur=300), T("near", "Song", dur=170)]})
     f = Finder(b, tmp_path / "w")
     src = [S(0, "Song"), S(1, "Nowhere To Be Found")]
-    plan, _ = build_plan(src, [], find=f)
+    plan = build_plan(src, [], find=f)
     assert plan.saves == []
     assert "1 of them are on Spotify in another length" in summary(plan, tmp_path)
     write_plan_files(plan, tmp_path / "w")
@@ -303,13 +303,13 @@ def test_another_length_or_mix_is_suggested_not_added(tmp_path):
     again = Finder(Search(), tmp_path / "w")               # the suggestion survives a second run
     assert again(src[0]).found is None and again(src[0]).near.id == "near" and again.backend.asked == []
     # unmatched.csv works as overrides.csv, rows without a suggestion included
-    plan, _ = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f)
+    plan = build_plan(src, [], overrides=tmp_path / "w/unmatched.csv", find=f)
     assert [s.spotify_id for s in plan.saves] == ["near"] and [u["source_row"] for u in plan.unmatched] == [1]
 
 
 def test_a_suggestion_that_is_saved_anyway_is_not_offered():
     src = [S(0, "Song", dur=240), S(1, "Song")]
-    plan, _ = build_plan(src, [], find=finds(lambda t: T("a", "Song") if t.row else None, lambda t: T("a", "Song"), LENGTH))
+    plan = build_plan(src, [], find=finds(lambda t: T("a", "Song") if t.row else None, lambda t: T("a", "Song"), LENGTH))
     assert [s.spotify_id for s in plan.saves] == ["a"]
     assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(0, "COPY_USED_BY_REPEAT_ROW")]
 
@@ -355,7 +355,7 @@ def test_answers_are_kept_so_a_stopped_plan_resumes(tmp_path):
 
 def test_plan_from_an_empty_library_saves_everything_in_order():
     src = [S(k, f"Song {k}", f"Z{k}", added=dt.datetime(2024 - k, 1, 1, tzinfo=UTC)) for k in range(3)]
-    plan, _ = build_plan(src, [], find=finds(lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None))
+    plan = build_plan(src, [], find=finds(lambda t: T(f"id{t.row}", t.title, t.isrc) if t.row != 1 else None))
     assert [s.spotify_id for s in plan.saves] == ["id2", "id0"]
     assert [(u["source_row"], u["status"]) for u in plan.unmatched] == [(1, "NOT_FOUND_ON_SPOTIFY")]
     assert plan.removals == []
@@ -363,7 +363,7 @@ def test_plan_from_an_empty_library_saves_everything_in_order():
 
 def test_repeated_rows_add_a_song_once():
     src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
-    plan, _ = build_plan(src, [], find=finds(lambda t: T("a", "Song", "Z1")))
+    plan = build_plan(src, [], find=finds(lambda t: T("a", "Song", "Z1")))
     assert [s.source_row for s in plan.saves] == ["0"]
     assert plan.unmatched[0]["status"] == "COPY_USED_BY_REPEAT_ROW"
 
@@ -376,15 +376,15 @@ def D(y):
 def test_a_repeated_song_gets_its_first_or_latest_like(latest, order):
     src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song as a video", added=D(2020))]
     ids = {0: T("a", "Song"), 1: T("b", "B"), 2: T("a", "Song")}
-    plan, _ = build_plan(src, [], find=finds(lambda t: ids[t.row]), latest=latest)                       # found twice
+    plan = build_plan(src, [], find=finds(lambda t: ids[t.row]), latest=latest)                       # found twice
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", dur=260, added=D(2020))                                                 # another length
-    plan, _ = build_plan(src, [], find=finds(lambda t: ids[t.row] if t.row < 2 else None, lambda t: ids[t.row], LENGTH),
+    plan = build_plan(src, [], find=finds(lambda t: ids[t.row] if t.row < 2 else None, lambda t: ids[t.row], LENGTH),
                          latest=latest)
     assert [s.spotify_id for s in plan.saves] == order
     src[2] = S(2, "Song", added=D(2020))                                                          # already liked
     liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
-    plan, _ = build_plan(src, liked, latest=latest)
+    plan = build_plan(src, liked, latest=latest)
     assert [s.spotify_id for s in plan.saves] == order
 
 
@@ -394,7 +394,7 @@ def test_a_longer_video_on_another_channel_counts_for_the_date(tmp_path):
                tmp_path)
     src = [S(0, "Song", artist="Artist", added=D(2024)), S(1, "B", added=D(2022)),
            S(2, "Artist - Song", artist="Some Channel", dur=300, added=D(2020))]
-    plan, _ = build_plan(src, [], find=f)
+    plan = build_plan(src, [], find=f)
     assert [s.spotify_id for s in plan.saves] == ["a", "b"]
     assert [u["status"] for u in plan.unmatched] == ["COPY_USED_BY_REPEAT_ROW"]
 
@@ -402,17 +402,17 @@ def test_a_longer_video_on_another_channel_counts_for_the_date(tmp_path):
 def test_another_mix_or_release_does_not_move_a_song():
     src = [S(0, "Song", added=D(2024)), S(1, "B", added=D(2022)), S(2, "Song (Live)", added=D(2020))]
     ids = {0: T("a", "Song"), 1: T("b", "B")}
-    plan, _ = build_plan(src, [], find=finds(lambda t: ids.get(t.row), lambda t: ids[0], MIX))
+    plan = build_plan(src, [], find=finds(lambda t: ids.get(t.row), lambda t: ids[0], MIX))
     assert [s.spotify_id for s in plan.saves] == ["b", "a"]
     src[2] = S(2, "Song", added=D(2020))
     src[2].spotify_id = "other-release"
     liked = [T("a", "Song", added="2026-11-20T10:00:00Z"), T("b", "B", added="2026-11-20T10:00:01Z")]
-    assert [s.spotify_id for s in build_plan(src, liked)[0].saves] == ["b", "a"]
+    assert [s.spotify_id for s in build_plan(src, liked).saves] == ["b", "a"]
 
 
 def test_liked_songs_are_not_looked_up():
     src = [S(0, "Song", "Z1"), S(1, "Song", "Z1")]
-    plan, _ = build_plan(src, [T("a", "Song", "Z1", added="2026-11-20T10:00:00Z")],
+    plan = build_plan(src, [T("a", "Song", "Z1", added="2026-11-20T10:00:00Z")],
                          find=lambda t: pytest.fail("looked up a liked song"))
     assert [s.spotify_id for s in plan.saves] == ["a"]
 
@@ -421,13 +421,13 @@ def test_found_song_that_is_already_liked_is_paired_not_added_or_removed():
     # Liked under another title and length, so matching calls it another version; search finds the same id.
     src = [S(0, "Song", "Z1")]
     liked = [T("a", "Song", "Z2", dur=300, added="2026-11-20T10:00:00Z")]
-    plan, _ = build_plan(src, liked, since="2026-11-01", find=finds(lambda t: T("a", "Song", "Z1")))
+    plan = build_plan(src, liked, since="2026-11-01", find=finds(lambda t: T("a", "Song", "Z1")))
     assert [(s.spotify_id, s.reason) for s in plan.saves] == [("a", "")] and plan.removals == []
 
 
 def test_deleting_an_addition_row_skips_that_song(tmp_path):
     src = [S(0, "B", "Z2"), S(1, "A", "Z1")]
-    plan, _ = build_plan(src, [T("b", "B", "Z2", added="2026-11-20T10:00:00Z")], find=finds(lambda t: T("a", "A", "Z1")))
+    plan = build_plan(src, [T("b", "B", "Z2", added="2026-11-20T10:00:00Z")], find=finds(lambda t: T("a", "A", "Z1")))
     write_plan_files(plan, tmp_path)
     rows = list(csv.DictReader(open(tmp_path / "additions.csv")))
     assert [(r["spotify_id"], r["in_export"]) for r in rows] == [("a", "A - Mira Vale")]
@@ -438,8 +438,8 @@ def test_deleting_an_addition_row_skips_that_song(tmp_path):
 
 def test_summary_points_to_add_missing_until_it_is_used(tmp_path):
     src = [S(0, "Song", "Z1")]
-    assert "--add-missing" in summary(build_plan(src, [])[0], tmp_path)
-    text = summary(build_plan(src, [], find=finds(lambda t: None))[0], tmp_path)
+    assert "--add-missing" in summary(build_plan(src, []), tmp_path)
+    text = summary(build_plan(src, [], find=finds(lambda t: None)), tmp_path)
     assert "--add-missing" not in text and "New likes: 0" in text
 
 

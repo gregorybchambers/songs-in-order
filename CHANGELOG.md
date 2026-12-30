@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `overrides.csv` can replace a match that `plan` already made with a song you haven't liked yet. Before, `plan`
+  crashed, or ignored the row when the export had no dates.
+- `plan` no longer crashes when the two oldest songs in the export, or more, have no like date.
+- `verify` reports a song you unliked as missing, and no longer counts every song below it as out of place.
+- `apply` no longer says that songs were removed or moved when Spotify refused, and counts a song that failed in
+  several runs once.
+- `--csv-tz` should now accept names such as `Europe/Paris` on Windows, which has no list of time zones of its own.
+  Not yet tried on Windows.
+- `check` and `plan` name a like date they can't read, in place of error text.
+- `dates` makes the file with your TIDAL login readable only by you, as SECURITY.md says. A login that fails says so.
+- Clearer counts in the summary that `plan` prints.
+
 ## 0.2.0 (2026-12-30)
 
 First public release. Unofficial and provided as is, without warranty; not affiliated with

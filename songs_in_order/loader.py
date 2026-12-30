@@ -113,6 +113,12 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
             dur = int(float(_pick(r, "duration") or 0))
         except ValueError:
             dur = 0
+        date = _pick(r, "added")
+        try:
+            added = _parse_date(date, csv_tz)
+        except ValueError:
+            raise ExportError(f"{path}: \"{date}\", the like date of \"{title}\", is not a date it can read. Write every date "
+                              "like 2026-11-20 18:30, or delete the date column to use the order of the file.")
         track_id = str(_pick(r, "track_id") or "")
         on_spotify = str(_pick(r, "platform") or "").lower() == "spotify"
         tracks.append(SourceTrack(
@@ -120,7 +126,7 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
             isrc=str(_pick(r, "isrc") or "").upper(), duration=dur, track_id=track_id,
             spotify_id=str(_pick(r, "spotify_id") or (track_id if on_spotify else "")),
             artist_link=str(_pick(r, "artist_link") or ""),
-            added=_parse_date(_pick(r, "added"), csv_tz)))
+            added=added))
     keys = Counter((t.isrc or t.track_id or t.spotify_id or t.title.lower()) for t in tracks)
     dups = sum(c - 1 for c in keys.values() if c > 1)
     if dups:

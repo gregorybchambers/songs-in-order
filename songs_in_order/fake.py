@@ -24,24 +24,22 @@ class FakeSpotify:
     name = "demo (fake Spotify)"
     writes = True
 
-    def __init__(self, workdir: pathlib.Path, quiet: bool = False):
+    def __init__(self, workdir: pathlib.Path):
         self.file = workdir / "fake_spotify.json"
         self.s = json.loads(self.file.read_text(encoding="utf-8"))
         if self.s.get("blocked_until") and parse_iso(self.s["now"]) < parse_iso(self.s["blocked_until"]):
             self.s["now"] = self.s["blocked_until"]
             self.s["blocked_until"] = None
             self.s["calls_today"] = 0
-            if not quiet:
-                print(f"(demo) Fast-forwarding to {self.s['now']}, when the fake daily limit resets.")
+            print(f"(demo) Fast-forwarding to {self.s['now']}, when the fake daily limit resets.")
             late = self.s.get("late_likes_pending") or []
             if late:
                 for k, t in enumerate(late):    # liked "while you were away"
                     t["added_at"] = iso(parse_iso(self.s["now"]) - dt.timedelta(minutes=30 - k))
                     self.s["liked"].insert(0, t)
                 self.s["late_likes_pending"] = []
-                if not quiet:
-                    print(f"(demo) Meanwhile you liked {len(late)} new song(s) on Spotify: "
-                          + "; ".join(t["title"] for t in late))
+                print(f"(demo) Meanwhile you liked {len(late)} new song(s) on Spotify: "
+                      + "; ".join(t["title"] for t in late))
             self._store()
 
     def _store(self) -> None:
@@ -53,10 +51,8 @@ class FakeSpotify:
             reset = parse_iso(self.s["now"]) + dt.timedelta(hours=23)
             self.s["blocked_until"] = iso(reset)
             self._store()
-            raise QuotaExceeded(int((reset - parse_iso(self.s["now"])).total_seconds()))
-
-    def now(self) -> dt.datetime:
-        return parse_iso(self.s["now"])
+            raise QuotaExceeded(int((reset - parse_iso(self.s["now"])).total_seconds()),
+                                when="now (the demo fast-forwards the clock)")
 
     def liked(self, stop_at: str | None = None) -> list[LikedTrack]:
         out = []

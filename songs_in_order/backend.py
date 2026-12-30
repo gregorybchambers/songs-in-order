@@ -3,6 +3,7 @@
 """What the tool needs from Spotify, so the real API and the demo's fake share one seam."""
 from __future__ import annotations
 
+import datetime as dt
 from typing import Protocol
 
 from .model import LikedTrack
@@ -11,10 +12,12 @@ MAX_IDS = 40          # PUT/DELETE /me/library take at most 40 URIs per call
 
 
 class QuotaExceeded(Exception):
-    """Spotify's daily limit: stop cleanly and resume after retry_after seconds."""
-    def __init__(self, retry_after: int):
+    """Spotify's daily limit: stop cleanly and resume after retry_after seconds. when says so on screen."""
+    def __init__(self, retry_after: int, when: str = ""):
         super().__init__(f"daily limit reached; retry after {retry_after} s")
         self.retry_after = retry_after
+        resume = dt.datetime.now().astimezone() + dt.timedelta(seconds=retry_after)
+        self.when = when or f"after {resume:%a %d %b %H:%M %Z}"
 
 
 class Backend(Protocol):

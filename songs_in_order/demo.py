@@ -72,7 +72,7 @@ def builtin_export() -> list[dict]:
     return rows
 
 
-def fake_library(source: list[SourceTrack], daily_limit: int | None = None) -> dict:
+def fake_library(source: list[SourceTrack]) -> dict:
     """A messy post-transfer library built from the source rows."""
     n = len(source)
     liked, catalog = [], {}
@@ -117,7 +117,7 @@ def fake_library(source: list[SourceTrack], daily_limit: int | None = None) -> d
     catalog.update({t["id"]: t for t in late})
     catalog = {i: {k: v for k, v in t.items() if k != "added_at"} for i, t in catalog.items()}
     pages = -(-len(liked) // 50)
-    limit = daily_limit or max(12, (len(source) * 2) // 3 + pages)
+    limit = max(12, (len(source) * 2) // 3 + pages)
     return {"now": iso(TODAY), "daily_limit": limit, "calls_today": 0, "blocked_until": None,
             "liked": liked, "catalog": catalog, "late_likes_pending": late}
 

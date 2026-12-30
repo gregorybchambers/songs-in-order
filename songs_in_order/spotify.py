@@ -89,7 +89,7 @@ class Auth:
         while "code" not in got and "error" not in got:
             srv.handle_request()
         if got.get("state") != state or "code" not in got:
-            raise SystemExit(f"Spotify login failed: {got.get('error', 'state mismatch')}")
+            raise SystemExit(f"Spotify login failed: {got.get('error', 'state mismatch')}. Run the same command again to retry.")
         r = requests.post(f"{ACCOUNTS}/api/token", data={
             "grant_type": "authorization_code", "code": got["code"], "redirect_uri": self.redirect,
             "client_id": self.cid, "code_verifier": verifier}, timeout=30)

@@ -139,8 +139,6 @@ class Pair:
     liked: int          # index into the liked list
     good: bool
     score: int
-    isrc_same: bool
-    album_same: bool
     dur_diff: int
     mix_same: bool
 
@@ -153,8 +151,7 @@ class MatchResult:
     rows_for: dict = field(default_factory=dict)    # liked index -> sorted source rows it pairs with
 
     def status(self, row: int) -> str:
-        if row in self.keeper:
-            return "MATCHED"
+        """Why a source row has no keeper."""
         mine = [p for p in self.pairs if p.row == row]
         if any(p.good for p in mine):
             return REPEAT
@@ -190,8 +187,8 @@ def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
             mix_ok = _mix_compatible(mix, L[j][0][1])
             good = id_same or (dd <= SAME_LENGTH and (mix_ok or isrc_same)) or (isrc_same and mix_ok and dd <= 5)
             album_same = norm(s.album) == norm(t.album)
-            score = 10 + 100 * id_same + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
-            pairs.append(Pair(t.row, j, good, score, isrc_same, album_same, dd, mix_ok))
+            score = 100 * id_same + 3 * isrc_same + 3 * album_same + 2 * (dd <= 1) + 1 * s.explicit
+            pairs.append(Pair(t.row, j, good, score, dd, mix_ok))
 
     res = MatchResult(pairs=pairs)
     taken = set()
@@ -200,18 +197,18 @@ def match(source: list[SourceTrack], liked: list[LikedTrack]) -> MatchResult:
         if p.row not in res.keeper and p.liked not in taken:
             res.keeper[p.row] = p.liked
             taken.add(p.liked)
+    rows_for = collections.defaultdict(set)
+    for p in pairs:
+        rows_for[p.liked].add(p.row)
     good_extra = {p.liked for p in pairs if p.good and p.liked not in taken}
     for j in range(len(liked)):
         if j in taken:
             res.role[j] = KEEP
         elif j in good_extra:
             res.role[j] = EXTRA
-        elif any(p.liked == j for p in pairs):
+        elif j in rows_for:
             res.role[j] = OTHER
         else:
             res.role[j] = ONLY
-    rows_for = collections.defaultdict(set)
-    for p in pairs:
-        rows_for[p.liked].add(p.row)
     res.rows_for = {k: sorted(v) for k, v in rows_for.items()}
     return res

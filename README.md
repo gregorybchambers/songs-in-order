@@ -119,7 +119,7 @@ Later: [undo a removal](docs/your-library.md#undo-a-removal), or [update or remo
 
 Add `--demo` to `check`, `plan`, `apply` or `verify` to practice.
 
-Each option belongs to certain commands. The ones that decide what changes, such as `--add-missing`, `--since` and `--keep-before`, go with `plan`, all in one command; `apply` then follows that plan. See [every option, and the command it goes with](docs/fine-tune.md#every-option), or run `songs-in-order --help`.
+Options that decide what changes, such as `--add-missing`, go with `plan`, all in one command. `apply` then follows that plan. See [every option, and the command it goes with](docs/fine-tune.md#every-option), or run `songs-in-order --help`.
 
 Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You review two of them, `removals.csv` and `additions.csv`, before `apply`. [What each file is for](docs/your-library.md#your-files).
 
