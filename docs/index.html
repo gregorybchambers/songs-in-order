@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Copyright (C) 2026 Gregory B. Chambers -->
+<!-- The public page, served by GitHub Pages from docs/. The README is the source for every fact here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>songs-in-order</title>
+<meta name="description" content="An unofficial command-line tool that puts your Spotify Liked Songs back in the order you liked them, after you move from another music service.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b1038'/%3E%3Cpath d='M6 9h20M6 16h20M6 23h20' stroke='%23fac0d2' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Paytone;src:url(fonts/paytone-one.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Hanken;src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;
+  --ground:light-dark(#fac0d2,#2b1038);--ink:light-dark(#2b1038,#fde3eb);
+  --sheet:light-dark(#fff,#1e0a28);--deep:light-dark(#2b1038,#fac0d2);--on-deep:light-dark(#fde3eb,#2b1038);
+  --rack:light-dark(#2b1038,#14061b);--red:#c4122f;--link:light-dark(#a30d26,#ff9db4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.55 Hanken,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,pre{margin:0}
+h1,h2{font-family:Paytone,system-ui,sans-serif;font-weight:400;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(2.1rem,4.6vw,3.25rem)}h2{font-size:clamp(1.65rem,3.2vw,2.3rem)}h3{font-size:1.2rem;line-height:1.3}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+.wrap{max-width:1160px;margin:auto;padding-inline:20px}
+section{padding-block:72px}
+p,li{max-width:66ch}
+
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;padding-block:18px;font-weight:650}
+.top nav{display:flex;flex-wrap:wrap;gap:0 22px}.top a{padding-block:9px}
+.top>a{text-decoration:none}
+
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:56px;align-items:center;padding-block:28px 72px}
+.hero .lead{font-size:1.2rem;margin-top:20px}
+.hero .note{margin-top:22px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.go a{padding:12px 22px;border:2px solid var(--deep);border-radius:6px;font-weight:700;text-decoration:none}
+.go a:first-child{background:var(--deep);color:var(--on-deep)}
+
+.rack{background:var(--rack);color:#fde3eb;border-radius:22px;padding:16px;margin:0}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+button{font:inherit;cursor:pointer}
+.steps button{min-height:46px;padding:4px 6px;border:2px solid #fac0d2;border-radius:6px;background:none;color:inherit;font-size:15px;line-height:1.2;font-weight:700}
+.steps button[aria-pressed=true]{background:#fac0d2;color:#2b1038}
+.rack :focus-visible{outline-color:#fff}
+#songs{list-style:none;padding:0;display:grid;gap:5px}
+#songs li{display:grid;grid-template-rows:1fr auto;max-width:none;background:#fff;color:#2b1038;border-radius:3px;overflow:hidden;font-size:15px;line-height:1.3}
+#songs li div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 10px}
+#songs b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#songs span:last-child{flex:none}
+#songs .band{background:var(--red);color:#fff;font-size:14px;padding-block:2px}
+#songs .keep .band{background:#1c4fa8}
+#songs .out{background:#d9ccde}#songs .out b{text-decoration:line-through}#songs .out .band{background:#57406a}
+.rack figcaption{min-height:6.2em;padding:12px 4px 0;font-size:15px}
+.rack small{display:block;padding-top:6px;font-size:14px}
+
+.sheet{background:var(--sheet)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 56px}
+.sheet h2+*,.deep h2+*{margin-top:32px}
+.two h3+p{margin-top:8px}
+.sheet a{color:var(--link)}
+
+.deep{background:var(--deep);color:var(--on-deep)}
+.deep :focus-visible{outline-color:currentColor}
+.facts{display:grid;gap:26px}
+.facts div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px 40px}
+
+#demo ol{padding:0;list-style:none;counter-reset:n;display:grid;gap:30px}
+#demo li{max-width:none;counter-increment:n;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px 40px}
+#demo li>div:first-child::before{content:counter(n);font:1.5rem Paytone,sans-serif;display:block}
+.code{display:flex;align-items:start;background:#2b1038;color:#fde3eb;border-radius:6px;align-self:start}
+pre{overflow-x:auto;flex:1;padding:16px 18px;font:15px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.code button{flex:none;margin:8px;min-height:44px;min-width:66px;border:0;border-radius:4px;background:#fac0d2;color:#2b1038;font-size:14px;font-weight:700}
+code{font:.92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.after{margin-top:32px}
+:root[data-theme=dark] .code{background:#14061b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .code{background:#14061b}}
+
+.own :is(ul,ol){padding-left:1.3em;display:grid;gap:8px;margin-top:16px}
+footer{padding-block:48px;font-size:16px}
+footer .wrap{display:grid;gap:14px}
+footer p{max-width:80ch}
+
+@media(max-width:860px){
+  section{padding-block:52px}
+  .hero,.two,.facts div,#demo li{grid-template-columns:minmax(0,1fr)}
+  .code{flex-direction:column}.code pre{width:100%;padding-bottom:4px}.code button{align-self:end}
+  .hero{gap:36px;padding-block:12px 48px}
+  .rack{margin-inline:-8px;padding:12px;border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a href="#main">songs-in-order</a>
+  <nav aria-label="Page"><a href="#before">Before you start</a><a href="#demo">Try the demo</a><a href="https://github.com/gregorybchambers/songs-in-order">GitHub</a></nav>
+</header>
+
+<main id="main">
+<div class="wrap hero">
+  <div>
+    <h1>Put your Liked Songs back in the order you liked them</h1>
+    <p class="lead">You moved to Spotify from another music service, and years of likes landed in a jumble. songs-in-order reads a file of your old likes and saves them again, oldest first.</p>
+    <p class="note">It is an open-source tool you run by typing commands on your own computer. It is unofficial, and not affiliated with or endorsed by Spotify.</p>
+    <p class="go"><a href="#demo">Try the demo</a><a href="https://github.com/gregorybchambers/songs-in-order">See it on GitHub</a></p>
+  </div>
+  <figure class="rack">
+    <div class="steps" role="group" aria-label="Stage of the rebuild">
+      <button type="button" aria-pressed="true">After a transfer</button>
+      <button type="button" aria-pressed="false">The plan</button>
+      <button type="button" aria-pressed="false">Rebuilt</button>
+    </div>
+    <ul id="songs"></ul>
+    <figcaption><span id="say"></span><small>Made-up songs, from the demo.</small></figcaption>
+  </figure>
+</div>
+
+<section class="sheet"><div class="wrap">
+  <h2>It starts from wherever you are</h2>
+  <div class="two">
+    <div><h3>You haven’t moved your likes yet</h3><p>It finds each song on Spotify and likes it, oldest first.</p></div>
+    <div><h3>You used a transfer service, and something is off</h3><p>It picks the best version of each song and removes the extra copies you approve. If you ask, it adds the songs the transfer missed. Then it saves everything again in the right order.</p></div>
+    <div><h3>What it reads</h3><p>An export: a file listing your old likes. You can make one with <a href="https://soundiiz.com">Soundiiz</a>, a website that moves music between services. TIDAL and YouTube Music exports have been tried. For others, the <code>check</code> command tells you whether it can read the file.</p></div>
+    <div><h3>What it touches</h3><p>Your Liked Songs, never your playlists. Nothing on Spotify changes until you run <code>apply</code>, and it asks you first. It runs on your computer and talks only to Spotify, and to TIDAL or MusicBrainz if you ask it to.</p></div>
+  </div>
+</div></section>
+
+<section class="deep" id="before"><div class="wrap">
+  <h2>Know this before you start</h2>
+  <div class="facts">
+    <div><h3>You get the order back, not the dates</h3><p>Spotify stamps every re-saved song with the day you run this. Some other likes can get a new date too: see <a href="https://github.com/gregorybchambers/songs-in-order/blob/main/docs/fine-tune.md#which-songs-get-a-new-date">which songs get a new date</a>.</p></div>
+    <div><h3>There is no undo command</h3><p>You can like a removed song again, but it gets a new date. You review the list of removals before anything goes.</p></div>
+    <div><h3>A big library takes days</h3><p>Spotify limits how much an app can change in a day. At the pace we saw, 2,000 songs take three or four days, with one command to run each day.</p></div>
+    <div><h3>It’s new</h3><p>One full rebuild of a real library has been run with it, in December 2026: 1,028 songs over two days, and the final check passed. That run had no extra copies to remove, so removals have only been tested with the demo’s made-up songs.</p></div>
+  </div>
+</div></section>
+
+<section class="sheet" id="demo"><div class="wrap">
+  <h2>Try the demo first</h2>
+  <p>It uses made-up songs and a pretend Spotify, so nothing real can change. It takes a few minutes and no account. You need a terminal, <a href="https://git-scm.com/downloads">git</a> and <a href="https://www.python.org/downloads/">Python</a> 3.10 or later.</p>
+  <ol class="after">
+    <li><div><h3>Get the code</h3></div><div class="code"><pre>git clone https://github.com/gregorybchambers/songs-in-order.git
+cd songs-in-order</pre></div></li>
+    <li><div><h3>Install it in its own space</h3><p>On Windows, the first two lines are <code>py -m venv .venv</code> and <code>.venv\Scripts\activate</code>. The Windows commands are untested.</p></div><div class="code"><pre>python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .</pre></div></li>
+    <li><div><h3>See what would change</h3><p>Look for <code>Re-saves: 24</code> and <code>Removals proposed: 7</code>.</p></div><div class="code"><pre>songs-in-order plan --demo</pre></div></li>
+    <li><div><h3>Make the changes</h3><p>Type <code>yes</code> when it asks. It stops partway on purpose, to show you Spotify’s daily limit.</p></div><div class="code"><pre>songs-in-order apply --demo</pre></div></li>
+    <li><div><h3>Finish, then check the result</h3><p>You should see <code>Result: PASS</code>. It then asks whether to delete the files it no longer needs. In the demo, either answer is fine.</p></div><div class="code"><pre>songs-in-order apply --demo
+songs-in-order verify --demo</pre></div></li>
+  </ol>
+  <p class="after">Stuck? See <a href="https://github.com/gregorybchambers/songs-in-order#when-something-goes-wrong">when something goes wrong</a>.</p>
+</div></section>
+
+<section class="own"><div class="wrap two">
+  <div>
+    <h2>Then your own library</h2>
+    <ol>
+      <li>Check your export</li>
+      <li>Connect Spotify</li>
+      <li>Plan, and review what goes</li>
+      <li>Rebuild your Liked Songs</li>
+      <li>Check the result</li>
+      <li>Delete the files you no longer need</li>
+    </ol>
+    <p class="go"><a href="https://github.com/gregorybchambers/songs-in-order/blob/main/docs/your-library.md">Read the step-by-step guide</a></p>
+  </div>
+  <div>
+    <h3>You also need</h3>
+    <ul>
+      <li>An export of your likes from your old service, as JSON or CSV. Soundiiz needs a <a href="https://soundiiz.com/pricing">paid plan</a> for this: Premium was $5 for a month in December 2026.</li>
+      <li>Spotify Premium, and about 15 minutes to set up access.</li>
+    </ul>
+  </div>
+</div></section>
+</main>
+
+<footer class="deep"><div class="wrap">
+  <p><strong>Unofficial. Use at your own risk.</strong> This project is not affiliated with, endorsed by, or supported by Spotify, Soundiiz or any other music service. It is provided “as is”, without warranty of any kind, under the <a href="https://github.com/gregorybchambers/songs-in-order/blob/main/LICENSE">GNU AGPL-3.0-or-later</a>.</p>
+  <p>Using it with Spotify means agreeing to the <a href="https://github.com/gregorybchambers/songs-in-order#spotify-end-user-terms">Spotify end-user terms</a>. Support: none. Issues may be read; nothing is promised. Never post your export, your <code>.env</code> or anything from <code>songs-in-order-run/</code>.</p>
+  <p>Copyright (C) 2026 Gregory B. Chambers.</p>
+</div></footer>
+
+<script>
+{
+  // Made-up songs, from songs_in_order/demo.py. Listed newest like first, as they end up.
+  // was: date added after the transfer; liked: the like date in the export; at: place in the jumble (none: not there yet)
+  const T = "Nov 20, 2026", T2 = "Nov 25, 2026", RUN = "Dec 9, 2026";
+  const songs = [
+    {t: "First Light", a: "The Gentle Machines", was: T, liked: "Oct 30, 2026", at: 3},
+    {t: "Blue Hour", a: "Mira Vale", was: T2, out: "Extra copy: remove", at: 0},
+    {t: "Blue Hour", a: "Mira Vale", was: T, liked: "May 1, 2024", at: 4},
+    {t: "Echo Park Steps (Club Remix)", a: "Oskar Lind", was: T, out: "Not your version: remove", at: 5},
+    {t: "Echo Park Steps", a: "Oskar Lind", was: "Not liked yet", liked: "Jan 30, 2023"},
+    {t: "Slow Orbit", a: "Tessellate", was: T2, out: "Extra copy: remove", at: 1},
+    {t: "Slow Orbit", a: "Tessellate", was: T, liked: "Oct 1, 2019", at: 6},
+    {t: "Paper Lanterns", a: "Mira Vale", was: T, liked: "Apr 1, 2017", at: 7},
+    {t: "Harbour Lights", a: "Wren Calloway", was: "Mar 14, 2015", keep: true, at: 8},
+  ];
+  const says = [
+    "Sorted by date added, newest first. The transfer stamped its own dates, saved two songs twice, and swapped one for a remix.",
+    "The plan matches each song to the day you first liked it, and changes nothing. You review what goes, and what gets added.",
+    "The order is back. Re-saved songs show the day you ran it. A Spotify like from before your export begins keeps its date.",
+  ];
+  const list = document.getElementById("songs"), say = document.getElementById("say");
+  const tabs = [...document.querySelectorAll(".steps button")];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+
+  for (const s of songs) {
+    s.li = el("li", "");
+    const top = el("div", ""), band = el("div", "", "band");
+    s.date = el("span", ""); s.mark = el("span", "");
+    top.append(el("b", s.t), s.date); band.append(el("span", s.a), s.mark);
+    s.li.append(top, band);
+  }
+
+  function show(stage) {
+    const from = new Map(songs.map(s => [s, s.li.isConnected && s.li.getBoundingClientRect().top]));
+    const rows = stage === 0 ? songs.filter(s => "at" in s).sort((a, b) => a.at - b.at)
+      : stage === 1 ? songs : songs.filter(s => !s.out);
+    for (const s of songs) {
+      s.date.textContent = stage === 2 && !s.keep ? RUN : s.was;
+      s.mark.textContent = stage === 0 ? "" : s.keep ? "Keeps its date"
+        : s.out || (stage === 1 ? "Liked " + s.liked : "");
+      s.li.className = stage === 0 ? "" : s.keep ? "keep" : s.out ? "out" : "";
+    }
+    list.replaceChildren(...rows.map(s => s.li));
+    say.textContent = says[stage];
+    tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === stage));
+    if (still) return;
+    for (const s of rows) {
+      const old = from.get(s), now = s.li.getBoundingClientRect().top;
+      s.li.animate(old === false ? [{opacity: 0}, {opacity: 1}]
+        : [{transform: `translateY(${old - now}px)`}, {transform: "none"}],
+        {duration: 700, easing: "cubic-bezier(.3,.9,.3,1)"});
+    }
+  }
+
+  // The full plan is the tallest stage: hold its height so the page doesn't jump.
+  const hold = () => { list.style.minHeight = ""; list.style.minHeight = songs.length * list.firstChild.offsetHeight + (songs.length - 1) * 5 + "px"; };
+  let timers = [];
+  tabs.forEach((b, i) => b.addEventListener("click", () => {
+    timers.forEach(clearTimeout);
+    say.setAttribute("aria-live", "polite");
+    show(i);
+  }));
+  show(0); hold(); addEventListener("resize", hold);
+  document.fonts?.ready.then(hold);
+  if (!still) timers = [setTimeout(show, 3000, 1), setTimeout(show, 8000, 2)];
+
+  for (const box of document.querySelectorAll(".code")) {
+    const b = el("button", "Copy"); b.type = "button";
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(box.querySelector("pre").textContent); b.textContent = "Copied"; }
+      catch { b.textContent = "Select it"; getSelection().selectAllChildren(box.querySelector("pre")); }
+      setTimeout(() => { b.textContent = "Copy"; }, 2000);
+    });
+    box.append(b);
+  }
+}
+</script>
+</body>
+</html>
