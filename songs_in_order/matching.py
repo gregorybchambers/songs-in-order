@@ -16,6 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from .model import LikedTrack, SourceTrack
+from .words import PART, in_words
 
 MIXWORDS = re.compile(r"\b(mix|remix|edit|dub|version|live|acoustic|instrumental|unplugged|demo|excerpt|rework|vip|"
                       r"extended|radio|mixed|sped|slowed|acapella|cappella|bootleg|flip|interlude|freestyle|session|reprise)\b")
@@ -48,7 +49,7 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     segs = re.findall(r"[\(\[]([^\)\]]+)[\)\]]", t)
     core = re.sub(r"[\(\[][^\)\]]+[\)\]]", " ", t)
     m = re.search(r"\s[-–]\s(.+)$", core)
-    if m and artists and norm(core[:m.start()]) in artists:
+    if m and artists and _artist_key(core[:m.start()]) in artists:
         core = m.group(1)
     elif m:
         segs.append(m.group(1))
@@ -57,54 +58,55 @@ def _split_title(title: str, artists: set | None = None) -> tuple[str, list]:
     mix = []
     for s in segs:
         s = CREDIT.sub("", s)
-        n = norm(s)
+        n = norm(in_words(s))
         if n.startswith(("feat ", "featuring ", "with ", "from ")) or FILLER.search(n):
             continue
         if MIXWORDS.search(n):
             mix.append(s)
+        elif PART.match(n):
+            core = f"{core.strip()} {s}"             # "Song (Pt. 2)" isn't "Song (Pt. 1)"
     return core.strip(), mix
-
-
-NUMBERS = {w: str(n) for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
-WORDS = {n: w for w, n in NUMBERS.items()}
-
-
-def symbols(title: str) -> str:
-    """Numbers as symbols: "One Percent" -> "1%", "Number One" -> "#1". Services don't agree on which to write."""
-    s = re.sub(r"\b(%s)\b" % "|".join(NUMBERS), lambda m: NUMBERS[m[0].lower()], title, flags=re.I)
-    s = re.sub(r"\b(?:number\s+|no\.\s*)(?=\d)", "#", s, flags=re.I)
-    return re.sub(r"(?<=\d)\s*per\s?cent\b", "%", s, flags=re.I)
-
-
-def spellings(title: str) -> list[str]:
-    """What to search for: the title as written, in symbols, without them (a search may choke on %), and in words."""
-    short = symbols(title)
-    words = re.sub(r"#(?=\d)", "number ", short.replace("%", " percent").replace("&", " and "))
-    words = re.sub(r"\b(?:10|[1-9])\b", lambda m: WORDS[m[0]], words)
-    out = []
-    for form in (title, short, re.sub(r"[%#]", " ", short), words):
-        form = " ".join(form.split())
-        if form.lower() not in map(str.lower, out):
-            out.append(form)
-    return out
 
 
 def title_parts(title: str, artists: set | None = None) -> tuple[str, frozenset]:
     """Title core and mix words, normalized for comparing."""
     core, mix = _split_title(title, artists)
-    return norm(re.sub(r"#(?=\d)", "number ", symbols(core)).replace("%", " percent ")), frozenset(map(norm, mix))
+    return norm(in_words(core)), frozenset(norm(in_words(m)) for m in mix)
 
 
-CHANNEL_SUFFIX = re.compile(r"(\s+-\s+topic|vevo)$", re.I)   # YouTube channels: "Name - Topic", "NameVEVO"
+# YouTube channels: "Name - Topic", "NameVEVO", "Name Official"
+CHANNEL_SUFFIX = re.compile(r"(?:\s+-\s+topic|\s*vevo|\s+\(?official\)?(?:\s+(?:artist\s+)?(?:channel|music|tv|video))?|"
+                            r"\s+(?:tv|channel))$", re.I)
+JOINED = re.compile(r"\s+(?:&|\+|/|x|×|and|with|w/|vs\.?|meets|presents|pres\.|\(?(?:feat|ft)\.?|\(?featuring)\s+", re.I)
+NOBODY = {"friends", "band", "orchestra", "choir", "family", "co", "company", "guests", "others"}     # "Name & Friends"
 
 
-JOINED = re.compile(r"\s+(?:&|feat\.?|ft\.?|featuring)\s+", re.I)
+def _credits(a: str) -> list[str]:
+    """The names a field lists, as written."""
+    return [x.strip() for x in re.split(r"[,;]", a or "") if x.strip()]
+
+
+def artist_names(a: str) -> list[str]:
+    """Every name an artist field can stand for, as written. "A & B" can be A, B or the duo, "A, B" can be one
+    name, and "Name TV" a channel or a band."""
+    names = [a or ""]
+    for name in _credits(a):
+        for whole in (name, CHANNEL_SUFFIX.sub("", name)):
+            first, *others = JOINED.split(whole)
+            names += [whole, first, *(n for n in others if _artist_key(n) not in NOBODY)]
+    return [n for n in dict.fromkeys(names) if _artist_key(n)]
+
+
+def _artist_key(name: str) -> str:
+    """For comparing: without spaces ("MiraValeVEVO", "Jay-Z" and "Jay Z") or a leading "The", and with $ and ! read
+    as letters inside a word ("Ke$ha", "P!nk")."""
+    name = re.sub(r"(?<=[^\W\d_])!(?=[^\W\d_])", "i", re.sub(r"\$(?=[^\W\d_])", "s", name))
+    return re.sub(r"^the (?=.)", "", norm(in_words(name))).replace(" ", "")
 
 
 def artist_set(a: str) -> set:
-    """Every name in an artist field. "A & B" counts as A, as B and as the duo, since it can be any of them."""
-    names = [CHANNEL_SUFFIX.sub("", x.strip()) for x in re.split(r"[,;]", a or "")]
-    return {norm(n) for name in names for n in (name, *JOINED.split(name))} - {""}
+    """The names in an artist field, normalized for comparing."""
+    return set(map(_artist_key, artist_names(a)))
 
 
 def comparable(t: SourceTrack) -> bool:
@@ -116,8 +118,8 @@ def comparable(t: SourceTrack) -> bool:
 def search_terms(title: str, artist: str) -> tuple[str, str]:
     """What to type into a search: the title with its mix but no filler, and the first artist."""
     core, mix = _split_title(title, artist_set(artist))
-    names = [CHANNEL_SUFFIX.sub("", x.strip()) for x in re.split(r"[,;]", artist or "")]
-    return " ".join([core, *mix]).strip(), next((n for n in names if n), "")
+    first = next(iter(_credits(artist)), "")
+    return " ".join([core, *mix]).strip(), CHANNEL_SUFFIX.sub("", first)
 
 
 def _mix_compatible(a: frozenset, b: frozenset) -> bool:

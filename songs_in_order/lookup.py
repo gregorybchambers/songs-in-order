@@ -5,9 +5,9 @@
 Search by ISRC first, then by title and artist, then by plain words for each way the row can
 be read (see readings). A result is accepted by the same rules that pair an export with Liked
 Songs, so a remix never stands in for the original. Only the length may differ more, by up to
-CLOSE seconds, since a video often has an intro: additions.csv shows the difference. The nearest rejected result (same title
-and artist, another mix or a longer difference) is kept too, for the user to judge, and so is the reason
-nothing was accepted.
+CLOSE seconds, since a video often has an intro: additions.csv shows the difference. The nearest
+rejected result (same title and artist, another mix or a longer difference) is kept too, for the
+user to judge.
 Answers are kept in <workdir>/lookups.jsonl: a plan stopped by the daily limit or Ctrl-C
 carries on from the next song. Delete that file to search again from scratch.
 """
@@ -16,26 +16,23 @@ from __future__ import annotations
 import json
 import pathlib
 import re
-from collections import Counter
 from dataclasses import replace
 from typing import NamedTuple
 
 from .backend import Backend
-from .matching import MIXWORDS, artist_set, comparable, match, norm, search_terms, spellings, title_parts
+from .matching import MIXWORDS, artist_names, artist_set, comparable, match, norm, search_terms, title_parts
 from .model import LikedTrack, SourceTrack
+from .words import spellings
 
-# why nothing was accepted, nearest miss first
+# how the nearest rejected result differs, nearest first
 LENGTH, MIX = "same song, another length", "same song, another mix"
 REMIX = "same title and named remix, artist not confirmed"
-ARTIST, TITLE = "same title, another artist", "same artist, another title"
-UNRELATED, NOTHING, UNREADABLE = "only unrelated results", "no results", "title or artist can't be compared"
-REASONS = [LENGTH, MIX, REMIX, ARTIST, TITLE, UNRELATED, NOTHING, UNREADABLE]
 
 TAIL = re.compile(r"\s*(?:\||//|\s(?:official\s+(?:(?:music|lyrics?|hd|4k)\s+)*(?:video|audio|visuali[sz]er)|"
                   r"lyrics?\s+video|visuali[sz]er)\b).*$", re.I)       # "Song | Official Video", "Song Official Audio"
 DASH = re.compile(r"\s+[-–—]\s+")
 CLOSE = 25          # seconds; more than this is only suggested
-VERSION = 6         # of the search: misses from an earlier one are searched again
+VERSION = 7         # of the search: misses from an earlier one are searched again
 NOT_THE_RECORDING = re.compile(r"\b(cover|covers|karaoke|mashup|megamix|medley|tribute|reaction|performs?|parody)\b")
 ONLY_A_REMIX = re.compile(r"^[^()\[\]–—-]+\s(?:remix|mix|edit|dub|rework|bootleg|flip|version|vip)$", re.I)
 GENERIC = set("the a original official club extended radio full long short main dance house video new".split())
@@ -80,7 +77,7 @@ def readings(t: SourceTrack) -> list[SourceTrack]:
 class Answer(NamedTuple):
     found: LikedTrack | None
     near: LikedTrack | None = None      # when nothing was accepted: the nearest rejected result, if any
-    why: str = ""                       # and the reason, one of REASONS
+    why: str = ""                       # and how it differs: LENGTH, MIX or REMIX
 
 
 class Finder:
@@ -100,9 +97,9 @@ class Finder:
                 self.known[tuple(d["key"])] = Answer(found, near, d.get("why", ""))
         self.searched = 0
 
-    def __call__(self, t: SourceTrack) -> LikedTrack | None:
+    def __call__(self, t: SourceTrack) -> Answer:
         if t.spotify_id:                            # the export already names the track
-            return LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration)
+            return Answer(LikedTrack(t.spotify_id, "", t.title, t.artist, t.album, t.isrc, t.duration))
         key = _key(t)
         if key not in self.known:
             found, near, why = answer = self._search(t)
@@ -116,19 +113,7 @@ class Finder:
             self.searched += 1
             if self.searched % 50 == 0:
                 print(f"  looked up {self.searched} songs")
-        return self.known[key].found
-
-    def nearest(self, t: SourceTrack) -> tuple[LikedTrack | None, str]:
-        """For a song that was looked up and not found: the nearest track, if any, and why it was turned down."""
-        answer = self.known.get(_key(t), Answer(None))
-        return answer.near, answer.why
-
-    def why_not(self, source: list[SourceTrack]) -> str:
-        """Counts only, no names: why the songs that were looked up and not found weren't accepted."""
-        looked_up = [self.known[_key(t)] for t in source if not t.spotify_id and _key(t) in self.known]
-        n = Counter(answer.why for answer in looked_up if not answer.found)
-        lines = [f"  {n[r]:4}  {r}" for r in REASONS if n[r]]
-        return "\n".join([f"Why {sum(n.values())} looked-up songs weren't added:", *lines]) if lines else ""
+        return self.known[key]
 
     def _search(self, t: SourceTrack) -> Answer:
         if t.isrc:
@@ -136,7 +121,7 @@ class Finder:
             if hit:
                 return Answer(hit)
         if not title_parts(t.title)[0] or (t.artist and not comparable(t)):
-            return Answer(None, None, UNREADABLE)
+            return Answer(None)
         title, artist = search_terms(t.title, t.artist)
         seen = self.backend.search(title=title, artist=artist) if artist else []
         hit = _best(t, seen)
@@ -145,30 +130,29 @@ class Finder:
 
         asked = set()
 
-        def ask(**query: str) -> None:
+        def ask(kind: str, text: str) -> None:
             """Search and add to seen, unless the same words were asked for already, in any order."""
-            [(kind, words)] = query.items()
-            key = kind, frozenset(words.lower().split())
+            key = kind, frozenset(text.lower().split())
             if key not in asked:
                 asked.add(key)
-                seen.extend(self.backend.search(**query))
+                seen.extend(self.backend.search(**{kind: text}))
 
         ways = readings(t)
         for r in ways:
             title, artist = search_terms(r.title, r.artist)
             for form in spellings(title):
-                ask(words=f"{form} {artist}")
+                ask("words", f"{form} {artist}")
             hit = _best(r, seen)
             if hit:
                 return Answer(hit)
         the_recording = not NOT_THE_RECORDING.search(norm(t.title))
         if the_recording:
             for r in [*ways, replace(t, title=_title(t))]:  # the title alone: a channel only gets in the way
-                ask(words=search_terms(r.title, r.artist)[0])
+                ask("words", search_terms(r.title, r.artist)[0])
                 ways += _unseparated(r, seen)
         for r in ways:                                  # last, the artist alone: enough when they have few songs
             if not any(_best(w, seen) for w in ways):
-                ask(artist=search_terms(r.title, r.artist)[1])
+                ask("artist", search_terms(r.title, r.artist)[1])
         return _judge(t, ways, seen, the_recording)
 
 
@@ -186,7 +170,7 @@ def _judge(t: SourceTrack, ways: list[SourceTrack], seen: list[LikedTrack], the_
     remixes = [x for x in seen if same_named_remix(t, x)] if the_recording else []
     if remixes:
         return Answer(None, min(remixes, key=lambda x: abs(x.duration - t.duration)), REMIX)
-    return Answer(None, None, _why(ways, seen))
+    return Answer(None)
 
 
 def _key(t: SourceTrack) -> tuple:
@@ -221,18 +205,8 @@ def _unseparated(t: SourceTrack, results: list[LikedTrack]) -> list[SourceTrack]
     out = []
     for x in results:
         song = title_parts(x.title, artist_set(x.artist))[0]
-        for name in artist_set(x.artist):
+        for name in artist_names(x.artist):
             said = title_parts(name)[0]
             if song and said and whole in (f"{said} {song}", f"{song} {said}"):
                 out.append(replace(t, title=" ".join([song, *(f"({m})" for m in sorted(mix))]), artist=name))
     return out
-
-
-def _why(ways: list[SourceTrack], results: list[LikedTrack]) -> str:
-    if not results:
-        return NOTHING
-    titles = {title_parts(r.title, artist_set(r.artist))[0] for r in ways}
-    artists = set().union(*(artist_set(r.artist) for r in ways))
-    if any(title_parts(x.title)[0] in titles for x in results):
-        return ARTIST
-    return TITLE if any(artist_set(x.artist) & artists for x in results) else UNRELATED

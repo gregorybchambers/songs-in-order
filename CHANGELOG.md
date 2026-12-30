@@ -22,8 +22,13 @@
   `additions.csv` shows the difference. With a bigger difference or another mix, nothing is added:
   `unmatched.csv` names it (also when only the artist is missing but the title names a specific
   remix, or the row holds just the remix and the song), and its rows can be used as
-  `overrides.csv`. `plan` counts why songs weren't added, without naming them. Songs an earlier
-  version didn't find are searched again.
+  `overrides.csv`. Songs an earlier version didn't find are searched again.
+- Symbols, abbreviations and numbers equal their words in titles and artist names: `Pt. II` is
+  `Part Two`, `Rock 'n' Roll` is `Rock & Roll`, `21st` is `Twenty-First`, `St. Ada` is `Saint Ada`.
+  `Song (Pt. 1)` and `Song (Pt. 2)` are no longer taken for the same song.
+- Artist names match across more spellings: `Name Official`, `Name TV` and `NameVEVO` channels,
+  `A x B`, `A vs. B` and `A + B`, with or without `The`, spaces, hyphens or full stops, and `$` or
+  `!` as a letter.
 - `unmatched.csv` shows when you liked each song and its length, and marks anything over 15
   minutes as a possible full set or mix, to compare with an album or playlist on Spotify.
 - Every song in the export is now listed somewhere, and `plan` says if one isn't. `kept.csv` holds
