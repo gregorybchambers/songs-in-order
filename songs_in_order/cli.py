@@ -15,10 +15,10 @@ from .applier import EXIT_QUOTA, RunLog, _resume_at, apply_plan
 from .backend import QuotaExceeded
 from .cleanup import finished, offer_cleanup
 from .combine import combine
+from .model import iso, parse_iso
 from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
-from .model import iso, parse_iso
 from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
