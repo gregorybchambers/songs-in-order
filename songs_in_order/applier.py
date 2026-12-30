@@ -38,6 +38,10 @@ class RunLog:
     def done(self, kind: str) -> set:
         return {r["spotify_id"] for r in self.rows if r["kind"] == kind and r["status"] == "200"}
 
+    def started(self) -> bool:
+        """Whether anything on Spotify has changed."""
+        return any(r["status"] == "200" for r in self.rows)
+
     def last_saved(self) -> str | None:
         for r in reversed(self.rows):
             if r["kind"] in ("save", "late") and r["status"] == "200":
@@ -98,7 +102,8 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
                 state_path.write_text(json.dumps(state, indent=1))
             names = "; ".join(f"{t.title} - {t.artist}" for t in fresh)
             if leave_late_likes:
-                print(f"{len(fresh)} song(s) were liked since the last run; leaving them where they are: {names}")
+                print(f"{len(fresh)} song(s) were liked since the last run; leaving them where they are: {names}\n"
+                      "  verify will report songs out of place because of this.")
             else:
                 print(f"{len(fresh)} song(s) were liked since the last run. They'll be moved above your rebuilt "
                       f"history at the end: {names}")
@@ -113,7 +118,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
             if status != 200:
                 print(f"Removal batch failed with status {status}; it will be retried on the next run.")
         if todo:
-            print(f"Removed {len(todo)} extra copies.")
+            print(f"{'Removed' if backend.writes else 'Would remove'} {len(todo)} extra copies.")
 
         saved = log.done("save")
         todo = [s for s in plan.saves if s.spotify_id not in saved]
@@ -125,7 +130,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
             log.add("save", s.spotify_id, status, s.title)
             failed += status != 200
             if n % log_every == 0 or n == len(todo):
-                print(f"  saved {n}/{len(todo)}" + (f" ({failed} failed)" if failed else ""))
+                print(f"  {'saved' if backend.writes else 'would save'} {n}/{len(todo)}" + (f" ({failed} failed)" if failed else ""))
 
         if not leave_late_likes:
             moved = log.done("late")
@@ -134,7 +139,7 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
                 backend.pace()
                 log.add("late", t["id"], backend.save(t["id"]), t["title"])
             if pending:
-                print(f"Moved {len(pending)} late like(s) back above the rebuilt history.")
+                print(f"{'Moved' if backend.writes else 'Would move'} {len(pending)} late like(s) back above the rebuilt history.")
     except QuotaExceeded as e:
         left = len([s for s in plan.saves if s.spotify_id not in log.done("save")])
         when = "now (the demo fast-forwards the clock)" if backend.name.startswith("demo") else \
@@ -144,7 +149,12 @@ def apply_plan(plan: Plan, removals: list[Step], backend: Backend, workdir: path
         return EXIT_QUOTA
     bad = [r for r in log.rows if r["status"] != "200" and r["spotify_id"] not in log.done(r["kind"])]
     if bad:
-        print(f"{len(bad)} actions failed (see {workdir / 'run_log.csv'}); run apply again to retry them.")
+        print(f"{len(bad)} actions failed (see {workdir / 'run_log.csv'}); run apply again to retry them.\n"
+              "If the same songs fail every time, open https://open.spotify.com/track/ followed by the spotify_id to see "
+              "whether Spotify still has them. verify lists the ones that couldn't be saved.")
         return 1
+    if not backend.writes:
+        print("Dry run finished; nothing on Spotify changed. To make these changes, run apply without --dry-run.")
+        return 0
     print("Done. Run verify to check the result.")
     return 0

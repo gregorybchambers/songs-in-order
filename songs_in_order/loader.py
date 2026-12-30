@@ -46,13 +46,18 @@ def _has(columns: set, key: str) -> bool:
     return any(a in columns for a in ALIASES[key])
 
 
+def _no_zone(v) -> bool:
+    s = str(v or "").strip()
+    return len(s) == 16 and s[10] == " "             # Soundiiz CSV: 'YYYY-MM-DD HH:MM', local time
+
+
 def _parse_date(v, csv_tz: dt.tzinfo | None) -> dt.datetime | None:
     if v in (None, ""):
         return None
     s = str(v).strip()
     if s.isdigit():                                  # Soundiiz JSON: unix seconds
         return dt.datetime.fromtimestamp(int(s), UTC)
-    if len(s) == 16 and s[10] == " ":                # Soundiiz CSV: 'YYYY-MM-DD HH:MM', local time
+    if _no_zone(s):
         d = dt.datetime.strptime(s, "%Y-%m-%d %H:%M")
         return d.replace(tzinfo=csv_tz or UTC).astimezone(UTC)
     return parse_iso(s)
@@ -60,7 +65,10 @@ def _parse_date(v, csv_tz: dt.tzinfo | None) -> dt.datetime | None:
 
 def _rows(path: pathlib.Path) -> tuple[str, list[dict]]:
     if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except ValueError as e:
+            raise ExportError(f"{path}: this isn't complete JSON ({e}). Download the export again.")
         if isinstance(data, dict):                   # tolerate a wrapper object
             data = next((v for v in data.values() if isinstance(v, list)), [])
         if not isinstance(data, list):
@@ -77,6 +85,8 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
     if not path.exists():
         raise ExportError(f"Export not found: {path}")
     fmt, raw = _rows(path)
+    if not raw:
+        raise ExportError(f"{path}: there are no songs in this file. Select the songs before you export, and try again.")
     columns = sorted({k for r in raw for k in r})
     cols = set(columns)
     missing = [k for k in ("title", "artist") if not _has(cols, k)]
@@ -113,6 +123,9 @@ def load_export(path: str | pathlib.Path, csv_tz: dt.tzinfo | None = None) -> tu
     dups = sum(c - 1 for c in keys.values() if c > 1)
     if dups:
         warnings.append(f"{dups} repeated rows (same ISRC or id); kept, each is matched on its own")
+    if csv_tz is None and any(_no_zone(_pick(r, "added")) for r in raw):
+        warnings.append("its dates don't say their time zone, so they are read as UTC. If they are in your local time, "
+                        "add --csv-tz, such as --csv-tz Europe/Paris, to check and plan")
     dated = [t for t in tracks if t.added]
     if dated:
         breaks = sum(1 for a, b in zip(dated, dated[1:]) if a.added < b.added)

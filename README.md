@@ -117,7 +117,9 @@ Later: [undo a removal](docs/your-library.md#undo-a-removal), or [update or remo
 | `apply` | makes the changes, and carries on where it stopped | **Yes** |
 | `verify` | compares Liked Songs with the plan. When it passes, offers to delete the rebuild's files | No |
 
-Add `--demo` to `check`, `plan`, `apply` or `verify` to practice. More options are in [Fine-tune your plan](docs/fine-tune.md).
+Add `--demo` to `check`, `plan`, `apply` or `verify` to practice.
+
+Each option belongs to certain commands. The ones that decide what changes, such as `--add-missing`, `--since` and `--keep-before`, go with `plan`, all in one command; `apply` then follows that plan. See [every option, and the command it goes with](docs/fine-tune.md#every-option), or run `songs-in-order --help`.
 
 Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/`). You review two of them, `removals.csv` and `additions.csv`, before `apply`. [What each file is for](docs/your-library.md#your-files).
 
@@ -127,7 +129,8 @@ Your files are in `songs-in-order-run/` (the demo's are in `songs-in-order-demo/
 - **`requires a different Python`**, or **`File "setup.py" or "setup.cfg" not found`**: your Python is older than 3.10. Install a newer one, delete the `.venv` folder and repeat step 2 of the quick start.
 - **`Spotify's daily limit is reached`**: nothing is lost. Run the same command again after the time shown. Other apps on your Spotify developer account share the limit, so pause them.
 - **`Set SPOTIFY_CLIENT_ID in .env`**: [connect Spotify](docs/your-library.md#2-connect-spotify), and run commands from the folder that holds `.env`.
-- **You need to stop partway:** press Ctrl+C. The error text that appears is harmless. Run `apply` to carry on.
+- **`belongs with plan, not apply`**: nothing changed. Before a rebuild starts, run `plan` again with that option, review the files, then run `apply` on its own.
+- **You need to stop partway:** press Ctrl+C, then run `apply` to carry on. The same goes for a lost connection.
 
 Anything else during a rebuild: see [When a rebuild goes wrong](docs/your-library.md#when-a-rebuild-goes-wrong).
 

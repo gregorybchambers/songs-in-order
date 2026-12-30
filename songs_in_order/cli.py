@@ -8,20 +8,54 @@ import datetime as dt
 import pathlib
 import sys
 
+import requests
+
 from . import __version__
-from .applier import EXIT_QUOTA, _resume_at, apply_plan
+from .applier import EXIT_QUOTA, RunLog, _resume_at, apply_plan
 from .backend import QuotaExceeded
 from .cleanup import finished, offer_cleanup
 from .combine import combine
 from .demo import demo_export, init_demo
 from .loader import describe, load_export
 from .lookup import Finder
+from .model import iso, parse_iso
 from .planner import BY_HAND, NEW_LIKE, Plan, build_plan, reviewed_removals, reviewed_saves, summary, write_plan_files
 from .tidal import apply_dates_file, fetch_dates
 from .verify import verify
 
 DEFAULT_WORKDIR = "songs-in-order-run"
 DEMO_WORKDIR = "songs-in-order-demo"
+
+# options that do something only with some commands
+USED_BY = {
+    "--source": ("check", "plan", "dates"),
+    "--csv-tz": ("check", "plan"),
+    "--latest-like": ("check", "plan"),
+    "--since": ("plan",),
+    "--keep-before": ("plan",),
+    "--add-missing": ("plan",),
+    "--leave-late-likes": ("apply",),
+    "--dry-run": ("apply", "plan", "verify", "auth"),
+}
+CHANGES_THE_PLAN = ("--csv-tz", "--latest-like", "--since", "--keep-before", "--add-missing")
+
+EXAMPLES = """\
+in order, for your own library (docs/your-library.md explains each step):
+  songs-in-order check --source my_export.json
+  songs-in-order auth
+  songs-in-order plan --source my_export.json --add-missing
+  songs-in-order apply --dry-run      see every change without making any
+  songs-in-order apply                changes your Liked Songs; run it again to carry on
+  songs-in-order verify
+
+to practice with made-up songs: plan --demo, apply --demo (twice), verify --demo
+
+Options that shape the plan (--add-missing, --since, --keep-before, --latest-like, --csv-tz) go with
+plan, all in one command. If you use --workdir, give the same folder to every command.
+"""
+
+CARRY_ON = {"apply": "Nothing is lost: run apply again to carry on from the next song.",
+            "plan": "Nothing on Spotify changed. Run plan again with the same options."}
 
 BANNER = ("songs-in-order {v}: unofficial, not affiliated with Spotify, Soundiiz or any other music service. "
           "Provided as is, without warranty (AGPL-3.0-or-later).")
@@ -47,11 +81,49 @@ def _tz(name: str | None):
         raise SystemExit(f"Unknown time zone: {name} (use a name like Europe/Paris)")
 
 
+def _day(value: str) -> str:
+    """--since and --keep-before: a date, or a date and time. Compared as ISO text, so it has to be one."""
+    try:
+        if len(value) == 10:
+            return dt.date.fromisoformat(value).isoformat()
+        return iso(parse_iso(value))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a date it can read. Use YYYY-MM-DD, such as 2026-11-20")
+
+
+def _check_options(ap: argparse.ArgumentParser, args) -> None:
+    """Say so when an option does nothing with this command. Stop when apply would do something else than asked."""
+    if args.demo and args.command == "dates":
+        ap.error("dates has no demo: it logs in to TIDAL for real. Leave out --demo to go ahead")
+    unused = [o for o, commands in USED_BY.items()
+              if getattr(args, o[2:].replace("-", "_")) and args.command not in commands]
+    if args.command == "apply" and (late := [o for o in unused if o in CHANGES_THE_PLAN]):
+        ap.error(f"{', '.join(late)} belongs with plan, not apply. Nothing changed. apply carries out the plan you "
+                 "already made. If the rebuild hasn't started, run plan again with every option you want, review its "
+                 "files, then run apply. If it has, run apply without this option")
+    for o in unused:
+        print(f"Note: {o} does nothing with {args.command}. It is for {' and '.join(USED_BY[o])}.")
+
+
+def _refuse_to_replan(args, workdir: pathlib.Path) -> None:
+    """A new plan would replace the one apply needs to finish, or the plan.csv that a finished rebuild leaves."""
+    other = ("To practice again, delete that folder first." if args.demo else
+             "For a new rebuild, add --workdir and a new folder name to every command, from auth on.")
+    if RunLog(workdir, persist=False).started():
+        raise SystemExit(f"A rebuild has already started in {workdir}/, so plan stopped and changed nothing. Songs already "
+                         f"re-saved have new dates, and a new plan would mix them up.\n"
+                         f"To finish that rebuild, run apply. To check it, run verify. {other}")
+    if (workdir / "plan.csv").exists() and not (workdir / "plan.json").exists():
+        raise SystemExit(f"{workdir / 'plan.csv'} is from a finished rebuild, and a new plan would replace it, so plan "
+                         f"stopped. You need that file to combine another export later.\n{other}")
+
+
 def _source(args, workdir: pathlib.Path):
     """The source rows, from one export or several combined, after printing what is in them."""
     exports = args.source or ([str(demo_export(workdir))] if args.demo else [])
     if not exports:
-        raise SystemExit("Pass your export with --source FILE (JSON or CSV), or try --demo.")
+        raise SystemExit(f"Pass your export with --source, such as: songs-in-order {args.command} --source my_export.json\n"
+                         f"To practice with made-up songs: songs-in-order {args.command} --demo")
     if (workdir / "plan.csv").resolve() in {pathlib.Path(p).resolve() for p in exports}:
         raise SystemExit(f"{workdir}/plan.csv belongs to the rebuild in that folder. "
                          "To build on it, plan the new one in another folder with --workdir.")
@@ -62,7 +134,8 @@ def _source(args, workdir: pathlib.Path):
         parts.append((path, source))
     undated = [source for _, source in parts if not any(t.added for t in source)]
     if len(undated) == 1 and apply_dates_file(undated[0], workdir):
-        print(f"Using like dates from {workdir / 'dates.csv'} (date adapter).")
+        print(f"Using like dates from {workdir / 'dates.csv'} (date adapter).\n"
+              "  They fit only the file you gave to dates. If you have exported again since, run dates again first.")
     if len(parts) > 1:
         source, same = combine(parts, latest=args.latest_like)
         print(f"Combined: {len(source)} songs from {len(parts)} exports"
@@ -73,24 +146,34 @@ def _source(args, workdir: pathlib.Path):
     return source
 
 
-def _load_plan(workdir: pathlib.Path) -> Plan:
+def _load_plan(workdir: pathlib.Path, own_folder: bool = False) -> Plan:
     p = workdir / "plan.json"
     if not p.exists() and (workdir / "plan.csv").exists():
         raise SystemExit(f"The rebuild in {workdir}/ is finished and its files were deleted, so there is nothing to "
                          "apply or verify.")
     if not p.exists():
-        raise SystemExit(f"No plan in {workdir}/. Run plan first.")
+        raise SystemExit(f"No plan in {workdir}/. Run plan first."
+                         + ("" if own_folder else " If you gave plan a --workdir, give it here too."))
     plan = Plan.from_json(p.read_text(encoding="utf-8"))
     plan.saves = reviewed_saves(plan, workdir)
     return plan
 
 
 def cmd_check(args, workdir):
-    _source(args, workdir)
+    source = _source(args, workdir)
+    if args.demo:
+        print("\nNext: songs-in-order plan --demo")
+        return 0
+    print("\nNext: connect Spotify with songs-in-order auth, if you haven't. Then run plan with the same options.\n"
+          "  Add --add-missing if your likes aren't on Spotify yet, or a transfer missed some.")
+    if not any(t.added for t in source):
+        print("  There are no like dates, so older Spotify likes that are also in this file would get a new date.\n"
+              "  To protect them, add --keep-before and the day your transfer began, or today if you never ran one.")
     return 0
 
 
 def cmd_plan(args, workdir):
+    _refuse_to_replan(args, workdir)
     source = _source(args, workdir)
     print()
     backend = _backend(args, workdir)
@@ -120,8 +203,19 @@ def cmd_plan(args, workdir):
     return 0
 
 
+def _agreed() -> bool:
+    try:
+        if input('Type "yes" to continue: ').strip().lower() == "yes":
+            return True
+        print("Stopped; nothing changed.")
+    except EOFError:
+        print("\nStopped; nothing changed. There is no one to ask here: run apply in a terminal, or add --yes to skip "
+              "the question.")
+    return False
+
+
 def cmd_apply(args, workdir):
-    plan = _load_plan(workdir)
+    plan = _load_plan(workdir, bool(args.workdir))
     removals = reviewed_removals(plan, workdir)
     backend = _backend(args, workdir)
     first = not (workdir / "run_log.csv").exists()
@@ -131,18 +225,19 @@ def cmd_apply(args, workdir):
               + (f", and add {added} new to your Liked Songs," if added else "") + f" on {backend.name}.\n"
               f"{'Saved' if added else 'Re-saved'} songs show today's date (Spotify does not let apps set like dates). "
               f"A snapshot is saved to {workdir / 'snapshot.json'} first.")
-        if not args.yes and input('Type "yes" to continue: ').strip().lower() != "yes":
-            print("Stopped; nothing changed.")
+        if not args.yes and not _agreed():
             return 1
     return apply_plan(plan, removals, backend, workdir, leave_late_likes=args.leave_late_likes)
 
 
 def cmd_verify(args, workdir):
-    plan = _load_plan(workdir)
+    plan = _load_plan(workdir, bool(args.workdir))
     removals, backend = reviewed_removals(plan, workdir), _backend(args, workdir)
     ok, text = verify(plan, removals, backend, workdir)
     print(text)
     print(f"Report saved to {workdir / 'verify_report.md'}.")
+    if not ok and not finished(plan, removals, workdir):
+        print("The rebuild isn't finished, so differences are expected. Run apply until it says Done, then verify again.")
     if ok and backend.writes and finished(plan, removals, workdir):
         offer_cleanup(workdir)
     return 0 if ok else 1
@@ -166,33 +261,46 @@ def cmd_dates(args, workdir):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__)
+    ap = argparse.ArgumentParser(prog="songs-in-order", description=__doc__, epilog=EXAMPLES,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "plan", "apply", "verify", "auth", "dates"])
     ap.add_argument("--source", action="append", metavar="FILE",
                     help="your export file (Soundiiz JSON or CSV); repeat it to combine several into one like order")
     ap.add_argument("--workdir", help=f"where plan and logs go (default ./{DEFAULT_WORKDIR}, demo ./{DEMO_WORKDIR})")
-    ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify")
-    ap.add_argument("--dry-run", action="store_true", help="real account, read-only: print what would change")
-    ap.add_argument("--since", help="propose removals only for likes added on/after this date (YYYY-MM-DD)")
-    ap.add_argument("--keep-before", help="never re-save or remove likes added before this date (YYYY-MM-DD)")
+    ap.add_argument("--demo", action="store_true", help="offline demo with fictional data and a fake Spotify (not for dates)")
+    ap.add_argument("--dry-run", action="store_true", help="with apply: read your real account and print what would change, without changing it")
+    ap.add_argument("--since", type=_day, metavar="YYYY-MM-DD",
+                    help="with plan: the day your transfer ran (UTC). Only likes added from then on can be proposed for "
+                         "removal. Needed only when plan finds no transfer, or the wrong date")
+    ap.add_argument("--keep-before", type=_day, metavar="YYYY-MM-DD",
+                    help="with plan: never re-save or remove likes added before this date. Use it when your export has "
+                         "no like dates and you liked songs on Spotify before the transfer")
     ap.add_argument("--add-missing", action="store_true",
                     help="with plan: look up export songs you haven't liked on Spotify, and add them in order")
     ap.add_argument("--latest-like", action="store_true",
                     help="place a song you liked more than once, or in several exports, at its latest like, not its first")
-    ap.add_argument("--csv-tz", help="time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
-    ap.add_argument("--leave-late-likes", action="store_true", help="don't move songs liked between runs")
-    ap.add_argument("--yes", action="store_true", help="with apply: skip the confirmation prompt")
+    ap.add_argument("--csv-tz", help="with check and plan: time zone of dates in a CSV export, e.g. Europe/Paris (default UTC)")
+    ap.add_argument("--leave-late-likes", action="store_true", help="with apply: don't move songs liked between runs")
+    ap.add_argument("--yes", action="store_true", help="with apply: skip the confirmation prompt. verify always asks before it deletes files")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
     if args.demo and args.dry_run:
         ap.error("choose --demo or --dry-run, not both")
     workdir = pathlib.Path(args.workdir or (DEMO_WORKDIR if args.demo else DEFAULT_WORKDIR))
     print(BANNER.format(v=__version__) + "\n")
+    _check_options(ap, args)
     try:
         return {"check": cmd_check, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
                 "auth": cmd_auth, "dates": cmd_dates}[args.command](args, workdir)
     except QuotaExceeded as e:
         when = "now (the demo fast-forwards the clock)" if args.demo else f"after {_resume_at(e.retry_after)}"
         print(f"Spotify's daily limit is reached before {args.command} could finish. Nothing changed.\n"
-              f"Run it again {when}.")
+              f"Run it again {when}, with the same options.")
         return EXIT_QUOTA
+    except KeyboardInterrupt:
+        print(f"\nStopped. {CARRY_ON[args.command] if args.command in CARRY_ON else 'Run it again when you are ready.'}")
+        return 130
+    except requests.RequestException as e:
+        print(f"\nStopped: {'TIDAL' if args.command == 'dates' else 'Spotify'} couldn't be reached, or refused the request ({e}).\n"
+              f"Check your connection. {CARRY_ON[args.command] if args.command in CARRY_ON else 'Then run it again.'}")
+        return 1

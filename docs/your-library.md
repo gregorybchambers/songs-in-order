@@ -14,7 +14,10 @@ Each time you come back, open a terminal in the `songs-in-order` folder and run 
    songs-in-order check --source my_export.json
    ```
 
-**You should see:** the number of songs on the `rows` line, and how many have a like date. No dates? It still works from the file's order. From TIDAL, you can [fetch the real dates](fine-tune.md#get-real-like-dates-from-tidal) after step 2.
+**You should see:** the number of songs on the `rows` line, how many have a like date, and a `Next:` line.
+
+- **No like dates?** It still works from the file's order, but read the warning in [step 3](#3-plan-and-review-what-goes) about older likes. From TIDAL, you can [fetch the real dates](fine-tune.md#get-real-like-dates-from-tidal) after step 2.
+- **A CSV file, and `its dates don't say their time zone`?** If the dates are in your local time, add your time zone to `check` and `plan`, such as `--csv-tz Europe/Paris`. Otherwise a like close to midnight can land on the wrong day.
 
 ## 2. Connect Spotify
 
@@ -42,7 +45,9 @@ Spotify asks each person to register their own "app". It is only a form, and giv
 
 `plan` never changes Spotify. Do this step shortly before step 4: songs you like in between end up below the rebuilt ones.
 
-**No dates in your export, and you liked songs on Spotify before the transfer?** Add `--keep-before` and the day the transfer began, such as `--keep-before 2026-11-20`. Without it, older likes that are also in your export lose their dates.
+**No dates in your export, and you liked songs on Spotify before the transfer?** Add `--keep-before` and the day the transfer began, such as `--keep-before 2026-11-20`. Without it, older likes that are also in your export lose their dates. `plan` counts them on a `WARNING` line, with the date to use when it found your transfer.
+
+Put every option you need in the same `plan` command. Each run starts over, so an option you leave out no longer counts.
 
 1. Run one of these. If your likes aren't on Spotify yet, or the transfer missed some:
 
@@ -63,14 +68,14 @@ Spotify asks each person to register their own "app". It is only a form, and giv
 4. If you used `--add-missing`, open `songs-in-order-run/additions.csv`. Each row shows the song found on Spotify and, under `in_export`, the one in your export. A number under `seconds_off` means Spotify's version is that much longer (+) or shorter (-), so check those first. **Delete the row of any song you don't want added**, and save the file.
 5. Open `songs-in-order-run/removals.csv`. **Delete the row of any song you want to keep**, and save the file. Read the `other version` rows closely: one may be the only version of that song you have.
 
-Edit these two files last. Running `plan` again replaces them, but never `overrides.csv`, where you match songs by hand.
+Keep both files as CSV with commas, under the same name, with the first row as it is. Edit them last. Running `plan` again replaces them, but never `overrides.csv`, where you match songs by hand.
 
 **You should see:** a summary with lines like these, from the demo:
 
 ```
 Re-saves: 24 (each gets today's date; order is what's preserved)
-Removals proposed: 7 (6 extra copy of the same mix, 1 other version); transfer detected from 2026-11-20 10:00 UTC
-Source songs without a match: 2 (see songs-in-order-demo/unmatched.csv; --add-missing looks for them on Spotify)
+Removals proposed: 7 (6 extra copy of the same mix, 1 other version); transfer taken to start 2026-11-20 10:00 UTC. If that's wrong, run plan again with --since YYYY-MM-DD
+Source songs without a match: 2 (see songs-in-order-demo/unmatched.csv; run plan with --add-missing to look for them on Spotify)
 Left as they are: 1 export songs (already liked before the cutoff, or the same track as another row; see songs-in-order-demo/kept.csv)
 Export songs accounted for: 24 of 24
 Untouched likes: 4
@@ -84,7 +89,7 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
 
 ## 4. Rebuild your Liked Songs
 
-**This changes your real library, and your original like dates can't be restored.** Once it has started, don't run `plan` again for this rebuild: songs already re-saved would be planned by their new dates.
+**This changes your real library, and your original like dates can't be restored.** Once it has started, you can't change the plan: `plan` stops, because songs already re-saved have new dates. Finish your review first.
 
 1. See every change first, without making any:
 
@@ -92,13 +97,15 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
    songs-in-order apply --dry-run
    ```
 
+   It names songs by Spotify id; `plan.csv` has their titles. It ends with `Dry run finished; nothing on Spotify changed.`
+
 2. Start the rebuild:
 
    ```sh
    songs-in-order apply
    ```
 
-3. Read the counts, then type `yes`. It saves a snapshot, removes the songs left in `removals.csv`, and saves the rest in order, about one song per second.
+3. Read the counts, then type `yes`. It asks only once: later runs carry on without asking. It saves a snapshot, removes the songs left in `removals.csv`, and saves the rest in order, about one song per second.
 4. If it stops at the daily limit, run `songs-in-order apply` again after the time it shows. It carries on from the next song.
 
 **You should see:** `Done. Run verify to check the result.`
@@ -113,7 +120,7 @@ If the transfer date is not when yours happened, [set it yourself](fine-tune.md#
 
 2. In Spotify, sort Liked Songs by **Date added**.
 
-**You should see:** `Result: PASS`, and your songs in the order you liked them. If you unliked a song since, the report lists it as missing, which is fine.
+**You should see:** `Result: PASS`, and your songs in the order you liked them. If you unliked a song since, the report lists it as missing, which is fine. `The rebuild isn't finished` means `apply` has songs left: run it until it says `Done`.
 
 ## 6. Delete the files you no longer need
 
@@ -138,11 +145,14 @@ There is no undo command, but you can like a removed song again. Do this before 
 
 ## When a rebuild goes wrong
 
-- **`No plan in songs-in-order-run/. Run plan first.`**: run `plan`, from the same folder as before.
-- **`no transfer burst found`**: it could not tell when your transfer happened, so it proposes no removals. [Give it the date](fine-tune.md#remove-copies-from-one-transfer-only).
+- **`No plan in songs-in-order-run/. Run plan first.`**: run `plan`, from the same folder as before. If you gave `plan` a `--workdir`, give the same one to `apply` and `verify`.
+- **`no transfer burst found`**: it could not tell when your transfer happened, so it proposes no removals. If you never used a transfer service, that is right. If you did, [give it the date](fine-tune.md#remove-copies-from-one-transfer-only).
 - **`The rebuild in songs-in-order-run/ is finished and its files were deleted`**: there is nothing left to do. For a new rebuild, run `plan` with `--workdir` and a new folder name, so your old `plan.csv` stays.
-- **`actions failed`**: run `apply` again to retry them.
-- **`CHECK THE ITEMS ABOVE`**: `verify` found a difference and lists it above that line. Songs you unliked since are fine.
+- **`A rebuild has already started in songs-in-order-run/`**: `plan` changed nothing. Finish with `apply`. For a separate rebuild, add `--workdir` and a new folder name to every command, starting with `auth`: the Spotify login is kept in that folder.
+- **`plan.csv is from a finished rebuild`**: `plan` would have replaced it. Use `--workdir` as above, or delete the file if you won't [combine it with another export](fine-tune.md#combine-several-exports).
+- **`no spotify_id column`**: a spreadsheet app saved the file in another format. Save it as CSV with commas and its first row, or run `plan` again if the rebuild hasn't started.
+- **`actions failed`**: run `apply` again to retry them. If the same songs fail every time, Spotify may no longer have them.
+- **`CHECK THE ITEMS ABOVE`**: `verify` found a difference and lists it above that line. Songs you unliked since are fine. So are songs out of place if you used `--leave-late-likes`.
 - **You liked new songs between runs:** `apply` moves them back to the top at the end.
 
 Install, login and daily limit problems are in the [README](../README.md#when-something-goes-wrong).
