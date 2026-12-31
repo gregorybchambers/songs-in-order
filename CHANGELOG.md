@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-31)
+
+Fixes for crashes and misleading messages. Options and file formats are unchanged, so a rebuild that has
+started can be finished with this version.
 
 - `overrides.csv` can replace a match that `plan` already made with a song you haven't liked yet. Before, `plan`
   crashed, or ignored the row when the export had no dates.
@@ -13,6 +16,14 @@
 - `check` and `plan` name a like date they can't read, in place of error text.
 - `dates` makes the file with your TIDAL login readable only by you, as SECURITY.md says. A login that fails says so.
 - Clearer counts in the summary that `plan` prints.
+- `verify` has passed on a second full list, on December 31, 2026: 1,030 songs from TIDAL and YouTube Music
+  exports combined, planned and checked with the code of 0.2.0. What that does and doesn't show:
+  - 1,028 of the songs came from the first rebuild's `plan.csv`, which names the exact Spotify track. The
+    other 2 were near matches, added after a yes to the questions `plan` asks. The wider matching of names
+    and symbols added none by itself, so it is still little tested on a real library.
+  - `apply` saved only part of the list, so this wasn't a second full run of `apply`.
+  - There was nothing to remove, so removals still haven't been run on a real library.
+  - The fixes above came later. They have been tested with made-up songs only.
 
 ## 0.2.0 (2026-12-30)
 
